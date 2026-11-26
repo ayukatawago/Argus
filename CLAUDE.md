@@ -56,7 +56,8 @@ Packages/
                        WorktreeListParser, RepoScanner, RepoOrdering
     Monitors/         Foundation only — GitHubClient + PR categorization/highlighting, disk cleanup
                        catalog/filter/sort, Codex/Claude usage summary, tmux pane parsing
-  DiffReviewKit/     SPM package (macOS 14+, Swift 6) — side-by-side diff review UI + headless agent runner
+  HeadlessAgentKit/  SPM package (macOS 14+, Swift 6, Foundation only) — headless Claude/Codex runner (`AgentRunner`, `HeadlessAgent`) shared by diff review and web page translation
+  DiffReviewKit/     SPM package (macOS 14+, Swift 6) — side-by-side diff review UI; imports only HeadlessAgentKit
 Sources/
   GhosttyBridge/     libghostty-spm (GhosttyTerminal) + Foundation — PTY, terminal surface, URL-open
 App/
@@ -65,7 +66,7 @@ App/
   ArgusApp.swift     NSApplicationDelegate, leader-key monitor, top-level wiring
 ```
 
-Cross-module import rule: only `App/` imports everything; other modules may only import siblings listed in CONVENTIONS.md. `Packages/ArgusCore` and `Packages/DiffReviewKit` are local SPM packages embedded via Xcode's local package dependency. `DiffReviewKit` doesn't import any other module — `App/` wires it up (agent selection, worktree path) from the outside. `ArgusCore`'s five targets have their own internal graph — `ArgusConfigKit`/`AgentStateKit`/`Workspaces`/`Monitors` each depend only on `ArgusSupport`, with no edges between those four — so `swift test` in `Packages/ArgusCore` runs in seconds with no libghostty/AppKit/SwiftUI in the build graph at all.
+Cross-module import rule: only `App/` imports everything; other modules may only import siblings listed in CONVENTIONS.md. `Packages/ArgusCore` and `Packages/DiffReviewKit` are local SPM packages embedded via Xcode's local package dependency. `DiffReviewKit` imports only `HeadlessAgentKit` — `App/` wires it up (agent selection, worktree path) from the outside. `ArgusCore`'s five targets have their own internal graph — `ArgusConfigKit`/`AgentStateKit`/`Workspaces`/`Monitors` each depend only on `ArgusSupport`, with no edges between those four — so `swift test` in `Packages/ArgusCore` runs in seconds with no libghostty/AppKit/SwiftUI in the build graph at all.
 
 ## Agent state system
 
@@ -265,6 +266,18 @@ resolves it with `WorktreePathMatcher` (longest worktree path that is an ancesto
 resolved) against `PanePool.activeIDs`. Like `argus add` it never spawns panes for a worktree that isn't
 already open (an alert says so instead), and it doesn't change the selection, so a background agent can't
 steal focus.
+
+### Page translation
+
+The web view's translate button (`character.bubble`, `App/Views/WebPaneView.swift`) translates the page
+with the worktree's default agent (`config.agent` / `projectAgents` override) run headless via
+`HeadlessAgentKit` with a lightweight model (`ArgusConfig.webTranslation`: `claude-haiku-5-5`,
+`gpt-6-luna`, target language default Japanese, all in Settings → Agent). `WebPageTranslator`
+injects a small idempotent script that collects leaf text blocks (viewport first), sends them in
+batches (`PageTranslation`, `ArgusSupport`) three agent runs at a time, and inserts each result as a
+light-green `.argus-translation` block under the original via `textContent`. Runs execute in an empty
+`~/Library/Application Support/argus/translate/` directory (no project instructions loaded) with a
+read-only sandbox. Translation stays on across navigations and is cancelled when the column closes.
 
 ## Diff review
 
