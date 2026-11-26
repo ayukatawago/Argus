@@ -107,12 +107,12 @@ enum ProcessTree {
 /// JSON schemas are treated leniently — unrecognized shapes fall back to raw text rather than
 /// dropping output, since the exact schema (especially Codex's) may vary across CLI versions.
 struct StreamingOutputParser {
-    let kind: DiffReviewAgent.Kind
+    let kind: HeadlessAgent.Kind
     /// Claude emits each assistant message as it streams and then repeats the whole reply in the
     /// final `result` line; once any assistant text was seen, `result` must not be emitted again.
     private var sawAssistantText = false
 
-    init(kind: DiffReviewAgent.Kind) {
+    init(kind: HeadlessAgent.Kind) {
         self.kind = kind
     }
 

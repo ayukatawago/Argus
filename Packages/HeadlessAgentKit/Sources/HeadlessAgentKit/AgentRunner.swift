@@ -25,10 +25,10 @@ private struct SpawnableProcess {
 /// in the user's shell profile are available — this is an independent, non-interactive process; it
 /// does not attach to (or share context with) any already-running interactive agent session.
 public struct AgentRunner: Sendable {
-    public let agent: DiffReviewAgent
+    public let agent: HeadlessAgent
     public let workingDirectory: String
 
-    public init(agent: DiffReviewAgent, workingDirectory: String) {
+    public init(agent: HeadlessAgent, workingDirectory: String) {
         self.agent = agent
         self.workingDirectory = workingDirectory
     }
@@ -152,14 +152,14 @@ public struct AgentRunner: Sendable {
             exitSignal: exitSignal, stderrCapture: stderrCapture)
     }
 
-    static func failureMessage(kind: DiffReviewAgent.Kind, exitCode: Int32, stderr: String) -> String {
+    static func failureMessage(kind: HeadlessAgent.Kind, exitCode: Int32, stderr: String) -> String {
         let base = "\(kind.displayName) exited with code \(exitCode)"
         return stderr.isEmpty ? base + "." : base + ":\n" + stderr
     }
 
     // MARK: - Command construction
 
-    private func commandLine(prompt: String, mode: AgentRunMode, resumingSessionID: String?) -> String {
+    func commandLine(prompt: String, mode: AgentRunMode, resumingSessionID: String?) -> String {
         switch agent.kind {
         case .claude: claudeCommandLine(prompt: prompt, mode: mode, resumingSessionID: resumingSessionID)
         case .codex: codexCommandLine(prompt: prompt, mode: mode, resumingSessionID: resumingSessionID)
@@ -173,6 +173,9 @@ public struct AgentRunner: Sendable {
             "--output-format", "stream-json",
             "--verbose",
         ]
+        if let model = agent.model, !model.isEmpty {
+            args += ["--model", Self.shellEscape(model)]
+        }
         if let resumingSessionID {
             args += ["--resume", Self.shellEscape(resumingSessionID)]
         }
@@ -186,6 +189,12 @@ public struct AgentRunner: Sendable {
     // adjust these if the installed Codex CLI version renames them.
     private func codexCommandLine(prompt: String, mode: AgentRunMode, resumingSessionID: String?) -> String {
         var args = [agent.executablePath ?? "codex", "exec"]
+        if let model = agent.model, !model.isEmpty {
+            args += ["-m", Self.shellEscape(model)]
+        }
+        if agent.skipGitRepoCheck {
+            args += ["--skip-git-repo-check"]
+        }
         if let resumingSessionID {
             args += ["resume", Self.shellEscape(resumingSessionID)]
         }

@@ -1,6 +1,7 @@
 import AppKit
 import ArgusConfigKit
 import DiffReviewKit
+import HeadlessAgentKit
 import SwiftUI
 
 /// Manages a single floating NSWindow hosting the `DiffReviewKit` side-by-side review UI for one
@@ -29,7 +30,7 @@ final class DiffReviewWindow: NSObject, NSWindowDelegate, ObservableObject {
         // otherwise be orphaned on screen instead of replaced.
         window?.close()
 
-        let reviewAgent = DiffReviewAgent(kind: agent == .codex ? .codex : .claude)
+        let reviewAgent = HeadlessAgent(kind: agent == .codex ? .codex : .claude)
         let hosting = NSHostingView(
             rootView: DiffReviewView(
                 repositoryPath: worktreePath,

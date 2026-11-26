@@ -1,4 +1,5 @@
 import Foundation
+import HeadlessAgentKit
 
 /// Builds the instruction text sent to the headless agent for a review comment.
 public enum PromptComposer {

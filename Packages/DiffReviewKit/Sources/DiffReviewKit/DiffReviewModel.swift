@@ -1,4 +1,5 @@
 import Foundation
+import HeadlessAgentKit
 import Observation
 
 /// Owns git state (revisions, parsed diff), review comments, and in-flight agent runs for a
@@ -8,7 +9,7 @@ import Observation
 @Observable
 public final class DiffReviewModel {
     public let repositoryPath: String
-    public var agent: DiffReviewAgent
+    public var agent: HeadlessAgent
 
     public var baseRef: String = ""
     public var headRef: String = "HEAD"
@@ -51,7 +52,7 @@ public final class DiffReviewModel {
     private(set) var layoutRevision = 0
     @ObservationIgnored private var layoutCache: [String: DiffFileLayout] = [:]
 
-    public init(repositoryPath: String, agent: DiffReviewAgent) {
+    public init(repositoryPath: String, agent: HeadlessAgent) {
         self.repositoryPath = repositoryPath
         self.agent = agent
         let git = GitRunner(repositoryPath: repositoryPath)

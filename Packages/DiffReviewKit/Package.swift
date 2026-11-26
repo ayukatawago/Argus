@@ -7,14 +7,18 @@ let package = Package(
     products: [
         .library(name: "DiffReviewKit", targets: ["DiffReviewKit"])
     ],
+    dependencies: [
+        .package(path: "../HeadlessAgentKit")
+    ],
     targets: [
         .target(
             name: "DiffReviewKit",
+            dependencies: ["HeadlessAgentKit"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
             name: "DiffReviewKitTests",
-            dependencies: ["DiffReviewKit"],
+            dependencies: ["DiffReviewKit", "HeadlessAgentKit"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
     ]

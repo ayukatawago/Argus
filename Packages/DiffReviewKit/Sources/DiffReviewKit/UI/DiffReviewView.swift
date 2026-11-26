@@ -1,3 +1,4 @@
+import HeadlessAgentKit
 import SwiftUI
 
 /// The complete side-by-side diff review UI: revision picker, file list, diff pane with inline
@@ -20,7 +21,7 @@ public struct DiffReviewView: View {
         repositoryPath: String,
         initialBase: String = "",
         initialHead: String = "HEAD",
-        agent: DiffReviewAgent
+        agent: HeadlessAgent
     ) {
         let model = DiffReviewModel(repositoryPath: repositoryPath, agent: agent)
         model.baseRef = initialBase

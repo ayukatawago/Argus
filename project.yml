@@ -18,6 +18,8 @@ packages:
     version: 2.2.2026110702
   DiffReviewKit:
     path: Packages/DiffReviewKit
+  HeadlessAgentKit:
+    path: Packages/HeadlessAgentKit
   ArgusCore:
     path: Packages/ArgusCore
 
@@ -59,6 +61,8 @@ targets:
         product: GhosttyTerminal
       - package: DiffReviewKit
         product: DiffReviewKit
+      - package: HeadlessAgentKit
+        product: HeadlessAgentKit
       - package: ArgusCore
         product: ArgusSupport
       - package: ArgusCore
