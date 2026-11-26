@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import DiffReviewKit
+@testable import HeadlessAgentKit
 
 private func texts(_ events: [AgentEvent]) -> [String] {
     events.compactMap { if case .text(let text) = $0 { text } else { nil } }

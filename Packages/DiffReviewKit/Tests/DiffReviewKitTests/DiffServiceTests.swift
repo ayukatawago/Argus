@@ -1,4 +1,5 @@
 import Foundation
+import HeadlessAgentKit
 import Testing
 
 @testable import DiffReviewKit
@@ -93,7 +94,7 @@ private func fakeGit(_ body: String) throws -> String {
 @Suite("DiffReviewModel")
 struct DiffReviewModelTests {
     private func model(commits: [Commit]) -> DiffReviewModel {
-        let model = DiffReviewModel(repositoryPath: "/tmp", agent: DiffReviewAgent(kind: .claude))
+        let model = DiffReviewModel(repositoryPath: "/tmp", agent: HeadlessAgent(kind: .claude))
         model.baseRef = "main"
         model.headRef = "HEAD"
         model.commits = commits
@@ -125,7 +126,7 @@ struct DiffReviewModelTests {
         }
         try await commit(git, "change")
 
-        let model = DiffReviewModel(repositoryPath: path, agent: DiffReviewAgent(kind: .claude))
+        let model = DiffReviewModel(repositoryPath: path, agent: HeadlessAgent(kind: .claude))
         model.baseRef = "HEAD~1"
         model.headRef = "HEAD"
         await model.refreshDiff()

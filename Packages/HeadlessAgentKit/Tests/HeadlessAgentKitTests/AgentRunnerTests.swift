@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import DiffReviewKit
+@testable import HeadlessAgentKit
 
 /// The number of fds this process currently has open, via `/dev/fd` (each entry there is one live
 /// descriptor) — used to assert `AgentRunner` releases every pipe fd it opens rather than leaving
@@ -28,7 +28,7 @@ struct AgentRunnerTests {
     /// to `$SHELL -l -c '...'` — pointing it at `/bin/echo` turns a "claude" run into one that
     /// echoes its own (fixed) CLI flags back as a single line of stdout and exits 0, without
     /// needing a real Claude/Codex CLI installed.
-    private static let echoAgent = DiffReviewAgent(kind: .claude, executablePath: "/bin/echo")
+    private static let echoAgent = HeadlessAgent(kind: .claude, executablePath: "/bin/echo")
 
     @Test("a successful run streams text and finishes with exit code 0")
     func successfulRun() async {
@@ -139,7 +139,7 @@ struct AgentRunnerTests {
     func nonZeroExitFails() async throws {
         let script = try writeScript("echo boom >&2\nexit 3")
         defer { try? FileManager.default.removeItem(atPath: script) }
-        let agent = DiffReviewAgent(kind: .claude, executablePath: script)
+        let agent = HeadlessAgent(kind: .claude, executablePath: script)
         let runner = AgentRunner(agent: agent, workingDirectory: NSTemporaryDirectory())
         let events = await collectEvents(runner.run(prompt: "hi", mode: .reply, resumingSessionID: nil))
         let failure = events.compactMap { event -> String? in
@@ -152,7 +152,7 @@ struct AgentRunnerTests {
     @Test("a child that exits immediately never loses the exit status (terminationHandler set before run)")
     func fastExitIsNotLost() async {
         let runner = AgentRunner(
-            agent: DiffReviewAgent(kind: .claude, executablePath: "/usr/bin/true"),
+            agent: HeadlessAgent(kind: .claude, executablePath: "/usr/bin/true"),
             workingDirectory: NSTemporaryDirectory()
         )
         for _ in 0..<30 {
