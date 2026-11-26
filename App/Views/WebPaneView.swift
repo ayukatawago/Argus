@@ -64,3 +64,72 @@ private struct WebViewRepresentable: NSViewRepresentable {
     func makeNSView(context _: Context) -> WKWebView { webView }
     func updateNSView(_: WKWebView, context _: Context) {}
 }
+
+/// The drag handle between the layout and the web view column. Dragging left widens the column.
+///
+/// A real AppKit view that owns its own 7pt of layout space, rather than a SwiftUI gesture on an
+/// overlay: the terminals and the web view are `NSView`s, and AppKit hit-testing hands them every
+/// point of an overlay that spills past the divider's frame, leaving a ~1pt grab area. Cursor rects
+/// also replace `NSCursor.push`/`pop`, which stuck when the column closed under the pointer.
+struct WebPaneDivider: View {
+    @Binding var width: CGFloat
+    let range: ClosedRange<CGFloat>
+    @State private var widthAtDragStart: CGFloat = 0
+
+    static var thickness: CGFloat { 7 }
+
+    var body: some View {
+        DividerHandle(
+            onBegin: { widthAtDragStart = width },
+            onDrag: { delta in
+                width = min(max(widthAtDragStart - delta, range.lowerBound), range.upperBound)
+            }
+        )
+        .frame(width: Self.thickness)
+    }
+}
+
+private struct DividerHandle: NSViewRepresentable {
+    var onBegin: () -> Void
+    /// Horizontal distance dragged since the mouse went down (right is positive).
+    var onDrag: (CGFloat) -> Void
+
+    func makeNSView(context _: Context) -> HandleView { HandleView() }
+
+    func updateNSView(_ view: HandleView, context _: Context) {
+        view.onBegin = onBegin
+        view.onDrag = onDrag
+    }
+
+    final class HandleView: NSView {
+        var onBegin: () -> Void = {}
+        var onDrag: (CGFloat) -> Void = { _ in }
+        private var startX: CGFloat = 0
+
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
+
+        override func resetCursorRects() {
+            addCursorRect(bounds, cursor: .resizeLeftRight)
+        }
+
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            needsDisplay = true
+        }
+
+        override func draw(_: NSRect) {
+            NSColor.separatorColor.setFill()
+            NSRect(x: bounds.midX - 0.5, y: 0, width: 1, height: bounds.height).fill()
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            startX = event.locationInWindow.x
+            onBegin()
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            onDrag(event.locationInWindow.x - startX)
+        }
+    }
+}

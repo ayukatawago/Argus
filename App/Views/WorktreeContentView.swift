@@ -17,19 +17,51 @@ struct WorktreeContentView: View {
     var onShellActivated: () -> Void = {}
     var onAgentActivated: (PaneRole) -> Void = { _ in }
 
+    /// Width the user dragged the web view column to, kept across open/close. Nil until they drag:
+    /// the column then opens at half the detail area (see `webWidth(in:)`).
+    @State private var draggedWebWidth: CGFloat?
+
+    private static var minWebWidth: CGFloat { 280 }
+    /// What the shell + agent panes need (each has a 200pt minimum).
+    private static var minLayoutWidth: CGFloat { 400 }
+
+    /// The layout is always the HStack's first child, so opening the web view never changes its
+    /// identity: SwiftUI used to rebuild it (and with it every `TerminalHostView`, which pulls the
+    /// terminals out of the window and blanks them for a frame) whenever the column appeared. Now
+    /// the terminals are only resized while the column slides in.
     var body: some View {
-        if let worktreeID = agentTabs.worktreeID, webPane.isOpen(worktreeID) {
-            HSplitView {
+        let worktreeID = agentTabs.worktreeID
+        let isOpen = worktreeID.map(webPane.isOpen) ?? false
+        GeometryReader { geometry in
+            HStack(spacing: 0) {
                 layoutBody
-                    .frame(minWidth: 400)
-                WebPaneView(navigator: webPane.navigator(for: worktreeID)) {
-                    webPane.close(worktreeID: worktreeID)
+                if isOpen, let worktreeID {
+                    WebPaneDivider(
+                        width: Binding(
+                            get: { webWidth(in: geometry.size.width) }, set: { draggedWebWidth = $0 }),
+                        range: Self.minWebWidth...maxWebWidth(in: geometry.size.width)
+                    )
+                    WebPaneView(navigator: webPane.navigator(for: worktreeID)) {
+                        webPane.close(worktreeID: worktreeID)
+                    }
+                    .frame(width: webWidth(in: geometry.size.width))
+                    .transition(.move(edge: .trailing))
                 }
-                .frame(minWidth: 280, idealWidth: 480)
             }
-        } else {
-            layoutBody
+            .animation(.easeInOut(duration: 0.25), value: isOpen)
         }
+        .clipped()
+    }
+
+    /// The dragged width, or an even split with the layout (minus the divider) before any drag —
+    /// always kept within what both sides can show.
+    private func webWidth(in total: CGFloat) -> CGFloat {
+        let wanted = draggedWebWidth ?? (total - WebPaneDivider.thickness) / 2
+        return min(max(wanted, Self.minWebWidth), maxWebWidth(in: total))
+    }
+
+    private func maxWebWidth(in total: CGFloat) -> CGFloat {
+        max(Self.minWebWidth, total - Self.minLayoutWidth)
     }
 
     @ViewBuilder
