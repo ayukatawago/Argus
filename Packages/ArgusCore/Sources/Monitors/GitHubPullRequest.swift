@@ -68,6 +68,8 @@ public enum PRMonitorError: Error, LocalizedError, Equatable {
     case badURL
     case missingCredentials
     case httpError(Int, body: String)
+    case decodingFailed(path: String, body: String, via: String)
+    case standbyNode
 
     public var errorDescription: String? {
         switch self {
@@ -77,6 +79,14 @@ public enum PRMonitorError: Error, LocalizedError, Equatable {
         case .httpError(let code, let body):
             let snippet = body.isEmpty ? "" : " — \(body.prefix(120))"
             return "GitHub API error (HTTP \(code))\(snippet)"
+
+        case .standbyNode:
+            return "GitHub Enterprise standby node answered (replication mode); will retry on the next refresh."
+
+        case .decodingFailed(let path, let body, let via):
+            let snippet = body.isEmpty ? "" : " — response: \(body.prefix(120))"
+            let origin = via.isEmpty ? "" : " [\(via)]"
+            return "Unexpected GitHub response (\(path))\(origin)\(snippet)"
         }
     }
 }

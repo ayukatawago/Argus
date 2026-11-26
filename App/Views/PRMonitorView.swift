@@ -47,7 +47,9 @@ struct PRMonitorView: View {
                         .foregroundStyle(.red.opacity(0.75))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 4)
-                        .lineLimit(2)
+                        .lineLimit(4)
+                        .help(error)
+                        .textSelection(.enabled)
                 }
             }
         }

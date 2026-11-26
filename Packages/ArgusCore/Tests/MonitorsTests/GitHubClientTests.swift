@@ -43,7 +43,8 @@ struct GitHubClientTests {
         StubURLProtocol.requests = []
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubURLProtocol.self]
-        return GitHubClient(apiBaseURL: base, token: "tok", session: URLSession(configuration: configuration))
+        return GitHubClient(
+            apiBaseURL: base, token: "tok", session: URLSession(configuration: configuration), retryDelay: .zero)
     }
 
     @Test("a search requests the maximum page size, encodes the query and sends the bearer token")
@@ -82,10 +83,95 @@ struct GitHubClientTests {
         }
     }
 
-    @Test("a malformed body throws a decoding error")
+    @Test("a malformed body throws an error naming the failure and quoting the response")
     func malformedBody() async {
-        let client = client { _ in (200, "not json") }
-        await #expect(throws: DecodingError.self) { _ = try await client.searchPullRequests(query: "x") }
+        let client = client { _ in (200, "<html>SSO</html>") }
+        await #expect(throws: PRMonitorError.decodingFailed(path: "/search/issues not valid JSON", body: "<html>SSO</html>", via: "HTTP 200")) {
+            _ = try await client.searchPullRequests(query: "x")
+        }
+    }
+
+    @Test("a non-JSON page is retried once and the retry's result is used")
+    func retriesNonJSON() async throws {
+        let replica = "<title>GitHub Enterprise is in replication mode."
+        let client = client { _ in
+            StubURLProtocol.requests.count == 1 ? (200, replica) : (200, #"{"login":"octo"}"#)
+        }
+        #expect(try await client.authenticatedUser() == "octo")
+        #expect(StubURLProtocol.requests.count == 2)
+    }
+
+    @Test("a page that is still not JSON after the retry reports the error, after exactly two requests")
+    func retryGivesUp() async {
+        let client = client { _ in (200, "<title>replica") }
+        await #expect(throws: PRMonitorError.decodingFailed(path: "/user not valid JSON", body: "<title>replica", via: "HTTP 200")) {
+            _ = try await client.authenticatedUser()
+        }
+        #expect(StubURLProtocol.requests.count == 2)
+    }
+
+    @Test("a replica's replication-mode page that persists is reported as a standby node, after two requests")
+    func standbyNode() async {
+        let client = client { _ in (200, "<title>GitHub Enterprise is in replication mode.</title>") }
+        await #expect(throws: PRMonitorError.standbyNode) { _ = try await client.authenticatedUser() }
+        #expect(StubURLProtocol.requests.count == 2)
+        #expect(PRMonitorError.standbyNode.errorDescription?.contains("standby node") == true)
+    }
+
+    @Test("responses are never served from or stored in a cache, and every request bypasses it")
+    func noCaching() async throws {
+        let configuration = GitHubClient.defaultSession.configuration
+        #expect(configuration.urlCache == nil)
+        #expect(configuration.requestCachePolicy == .reloadIgnoringLocalCacheData)
+        let client = client { _ in (200, #"{"login":"octo"}"#) }
+        _ = try await client.authenticatedUser()
+        #expect(StubURLProtocol.requests.first?.cachePolicy == .reloadIgnoringLocalCacheData)
+    }
+
+    @Test("a JSON body of the wrong shape is not retried")
+    func wrongShapeNotRetried() async {
+        let client = client { _ in (200, #"{"items":5}"#) }
+        _ = try? await client.searchPullRequests(query: "x")
+        #expect(StubURLProtocol.requests.count == 1)
+    }
+
+    @Test("the failing node is identified by status, address and GHE's request headers")
+    func viaDescribesNode() throws {
+        let url = try #require(URL(string: "https://ghe.example/api/v3/user"))
+        let response = HTTPURLResponse(
+            url: url, statusCode: 200, httpVersion: nil,
+            headerFields: ["Server": "GitHub.com", "X-GitHub-Request-Id": "ABC:123"])
+        let via = GitHubClient.via(response, remoteAddress: "10.0.0.1")
+        #expect(via == "HTTP 200, 10.0.0.1, Server: GitHub.com, X-GitHub-Request-Id: ABC:123")
+        #expect(GitHubClient.via(nil, remoteAddress: nil) == "")
+        let error = PRMonitorError.decodingFailed(path: "/user not valid JSON", body: "<title>x", via: via)
+        #expect(error.errorDescription?.contains("[\(via)]") == true)
+    }
+
+    @Test("an HTML page is summarized by its title")
+    func htmlTitle() async {
+        let html = "<html><head><title>Sign in · SSO</title></head><body>x</body></html>"
+        let client = client { _ in (200, html) }
+        await #expect(throws: PRMonitorError.decodingFailed(path: "/user not valid JSON", body: "<title>Sign in · SSO", via: "HTTP 200")) {
+            _ = try await client.authenticatedUser()
+        }
+    }
+
+    @Test("a search hit that can't be decoded is skipped, not fatal")
+    func lossySearch() async throws {
+        let body = #"{"items":[{"id":2,"number":8,"title":"t","user":null},"#
+            + String(Self.searchBody.dropFirst(10))
+        let client = client { _ in (200, body) }
+        let prs = try await client.searchPullRequests(query: "x")
+        #expect(prs.map(\.number) == [7])
+    }
+
+    @Test("a body whose shape is wrong reports the JSON path")
+    func wrongShapePath() async {
+        let client = client { _ in (200, #"{"items":5}"#) }
+        await #expect(throws: PRMonitorError.decodingFailed(path: "/search/issues items: unexpected type", body: #"{"items":5}"#, via: "HTTP 200")) {
+            _ = try await client.searchPullRequests(query: "x")
+        }
     }
 
     @Test(
