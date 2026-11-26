@@ -52,7 +52,7 @@ argus web <url> [--workspace <path>]
   local file. Quote it if it contains `&` or `?`. A file URL must be absolute,
   percent-encoded where needed (a space is `%20`), and name an existing file —
   not a directory. The page can load its own relative CSS/JS/images from the
-  file's directory (and below), but not from elsewhere on disk. To turn a path
+  file's enclosing git checkout (else its own directory), but not from elsewhere on disk. To turn a path
   into a URL: `echo "file://$(realpath docs/overview.html)"` (add encoding if
   the path has spaces).
 - `--workspace <path>` — optional, defaults to the current directory. Any

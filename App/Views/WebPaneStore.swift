@@ -39,14 +39,29 @@ final class WebPaneNavigator: NSObject, ObservableObject, WKNavigationDelegate, 
         ]
     }
 
-    /// A local file is loaded with read access to its own directory, so the page's relative CSS,
-    /// scripts and images resolve; WebKit refuses them otherwise.
+    /// A local file is loaded with read access to its repo (see `readAccessRoot`), so the page's
+    /// relative CSS, scripts and images resolve; WebKit refuses them otherwise.
     func load(_ url: URL) {
         if url.isFileURL {
-            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+            webView.loadFileURL(url, allowingReadAccessTo: Self.readAccessRoot(for: url))
         } else {
             webView.load(URLRequest(url: url))
         }
+    }
+
+    /// Read scope for a local page: the enclosing git checkout, so a document can pull shared assets
+    /// (`../../.assets/vendor/mermaid.min.js`) from elsewhere in its repo; the file's own directory
+    /// when it isn't inside one.
+    static func readAccessRoot(for fileURL: URL) -> URL {
+        let directory = fileURL.deletingLastPathComponent()
+        var candidate = directory
+        while candidate.path != "/" {
+            if FileManager.default.fileExists(atPath: candidate.appendingPathComponent(".git").path) {
+                return candidate
+            }
+            candidate = candidate.deletingLastPathComponent()
+        }
+        return directory
     }
 
     /// Turns what a user typed into a URL: a bare host gets `https://`, anything with a scheme is
