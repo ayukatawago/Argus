@@ -8,6 +8,9 @@ import ScreenCaptureKit
 /// including the Metal-backed ghostty terminal surfaces, which an `NSView`-level re-render
 /// (`cacheDisplay(in:to:)`) would not capture correctly.
 ///
+/// Checks `CGPreflightScreenCaptureAccess` first and calls `CGRequestScreenCaptureAccess` when it
+/// fails, so the grant is requested for this exact process and the error names it.
+///
 /// Requires the user to have granted Argus Screen Recording permission once; like the per-folder
 /// grants noted in CLAUDE.md, this persists across rebuilds under the stable `Argus Local Dev`
 /// debug code-signing identity.
@@ -88,6 +91,12 @@ final class ScreenCaptureController {
     }
 
     private func resolveCaptureTarget() async throws -> CaptureTarget {
+        // Fail fast with an actionable message instead of ScreenCaptureKit's bare TCC error, and
+        // ask macOS for the grant so this exact binary gets a TCC entry (shows the prompt/Settings).
+        guard CGPreflightScreenCaptureAccess() else {
+            _ = CGRequestScreenCaptureAccess()
+            throw CaptureError.permissionDenied
+        }
         guard let nsWindow = mainArgusWindow() else { throw CaptureError.windowNotFound }
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
         let windowID = CGWindowID(nsWindow.windowNumber)
@@ -130,7 +139,9 @@ final class ScreenCaptureController {
     }
 
     private func writeError(_ error: Error, for outputPath: String) {
-        let message = (error as? CaptureError)?.message ?? error.localizedDescription
+        let base = (error as? CaptureError)?.message ?? error.localizedDescription
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let message = "\(base) [Argus pid \(pid) at \(Bundle.main.bundlePath)]"
         try? message.write(toFile: outputPath + ".error", atomically: true, encoding: .utf8)
     }
 }
@@ -139,9 +150,16 @@ private enum CaptureError: Error {
     case windowNotFound
     case encodingFailed
     case noFramesCaptured
+    case permissionDenied
 
     var message: String {
         switch self {
+        case .permissionDenied:
+            return "Screen Recording permission is not active for this Argus process. "
+                + "Grant it in System Settings → Privacy & Security → Screen Recording, "
+                + "then quit and relaunch this Argus. If it already shows as on, "
+                + "run `tccutil reset ScreenCapture com.argus.app` and grant it again."
+
         case .windowNotFound:
             return "couldn't find Argus's main window to capture"
 

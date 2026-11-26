@@ -230,6 +230,17 @@ wait_for_capture() {
     return 1
 }
 
+# Several Argus.app copies (e.g. /Applications and DerivedData) share one bundle ID, so the
+# argus:// URL may be handled by any of them, each with its own Screen Recording grant.
+warn_duplicate_instances() {
+    local running
+    running="$(pgrep -fl 'Argus.app/Contents/MacOS/Argus$' || true)"
+    if [[ "$(printf '%s\n' "$running" | grep -c .)" -gt 1 ]]; then
+        echo "warning: multiple Argus instances are running; the capture may run in any of them:" >&2
+        printf '%s\n' "$running" >&2
+    fi
+}
+
 cmd_capture() {
     if [[ $# -eq 0 ]]; then
         echo "error: argus capture requires a subcommand (screenshot, video)" >&2
@@ -271,6 +282,7 @@ cmd_capture_screenshot() {
     done
     [[ -z "$output" ]] && output="$(default_capture_output png)"
 
+    warn_duplicate_instances
     open "argus://capture?mode=screenshot&output=$(urlencode "$output")"
     wait_for_capture "$output" 15 || exit 1
 }
@@ -302,6 +314,7 @@ cmd_capture_video() {
     fi
     [[ -z "$output" ]] && output="$(default_capture_output mov)"
 
+    warn_duplicate_instances
     open "argus://capture?mode=video&output=$(urlencode "$output")&duration=$(urlencode "$duration")"
     # +20s of slack on top of the recording itself for encoding/finalization.
     wait_for_capture "$output" "$((${duration%.*} + 20))" || exit 1
