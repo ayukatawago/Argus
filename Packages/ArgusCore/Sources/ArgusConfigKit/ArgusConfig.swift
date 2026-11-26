@@ -66,6 +66,7 @@ public struct ArgusConfig: Codable, Equatable, Sendable {
     /// Cmd+click on a terminal link opens it in the in-app web view (Cmd+Shift+click always uses the
     /// default browser). Off restores the old always-external behaviour.
     public var openLinksInApp = true
+    public var webTranslation = WebTranslation()
 
     // Needed because we declare a custom init(from:).
     public init() {}
@@ -107,13 +108,14 @@ public struct ArgusConfig: Codable, Equatable, Sendable {
         onboardingDismissed = read(.onboardingDismissed, defaults.onboardingDismissed)
         agentsOverTerminalRatio = read(.agentsOverTerminalRatio, defaults.agentsOverTerminalRatio)
         openLinksInApp = read(.openLinksInApp, defaults.openLinksInApp)
+        webTranslation = read(.webTranslation, defaults.webTranslation)
     }
 
     private enum CodingKeys: String, CodingKey {
         case leaderKey, leaderTimeoutSeconds, keyBindings, agent, layout, agentPaneMode
         case claudeCommand, codexCommand, diskMonitor, github, environmentVariables, popupShortcuts
         case agentDisplayPatterns, projectAgents, codexUsage, claudeUsage, onboardingDismissed
-        case agentsOverTerminalRatio, openLinksInApp
+        case agentsOverTerminalRatio, openLinksInApp, webTranslation
     }
 
     /// `agentsOverTerminalRatio` limited to a range where both panes stay usable.

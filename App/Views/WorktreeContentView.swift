@@ -14,6 +14,8 @@ struct WorktreeContentView: View {
     @ObservedObject var agentBus: AgentStateBus
     @ObservedObject private var webPane = WebPaneStore.shared
     var worktreePath: String
+    /// The worktree's default agent, which also does the web view's page translation.
+    var translateAgent: AgentSelection = .claude
     var onShellActivated: () -> Void = {}
     var onAgentActivated: (PaneRole) -> Void = { _ in }
 
@@ -41,7 +43,10 @@ struct WorktreeContentView: View {
                             get: { webWidth(in: geometry.size.width) }, set: { draggedWebWidth = $0 }),
                         range: Self.minWebWidth...maxWebWidth(in: geometry.size.width)
                     )
-                    WebPaneView(navigator: webPane.navigator(for: worktreeID)) {
+                    WebPaneView(
+                        navigator: webPane.navigator(for: worktreeID), translateAgent: translateAgent,
+                        translation: configStore.config.webTranslation
+                    ) {
                         webPane.close(worktreeID: worktreeID)
                     }
                     .frame(width: webWidth(in: geometry.size.width))

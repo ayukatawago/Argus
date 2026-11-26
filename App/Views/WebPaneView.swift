@@ -1,3 +1,4 @@
+import ArgusConfigKit
 import SwiftUI
 import WebKit
 
@@ -5,9 +6,23 @@ import WebKit
 /// browser, close) above the worktree's `WKWebView`.
 struct WebPaneView: View {
     @ObservedObject var navigator: WebPaneNavigator
+    @ObservedObject private var translator: WebPageTranslator
+    var translateAgent: AgentSelection
+    var translation: ArgusConfig.WebTranslation
     var onClose: () -> Void
     @State private var address = ""
     @FocusState private var addressFocused: Bool
+
+    init(
+        navigator: WebPaneNavigator, translateAgent: AgentSelection, translation: ArgusConfig.WebTranslation,
+        onClose: @escaping () -> Void
+    ) {
+        self.navigator = navigator
+        _translator = ObservedObject(wrappedValue: navigator.translator)
+        self.translateAgent = translateAgent
+        self.translation = translation
+        self.onClose = onClose
+    }
 
     private static var barHeight: CGFloat { 32 }
 
@@ -30,6 +45,7 @@ struct WebPaneView: View {
                     .onSubmit {
                         if let url = WebPaneNavigator.url(fromInput: address) { navigator.load(url) }
                     }
+                translateButton
                 button("safari", help: "Open in default browser", enabled: navigator.url != nil) {
                     if let url = navigator.url { NSWorkspace.shared.open(url) }
                 }
@@ -46,6 +62,31 @@ struct WebPaneView: View {
             // Don't clobber what the user is typing.
             if !addressFocused { address = url?.absoluteString ?? "" }
         }
+    }
+
+    @ViewBuilder
+    private var translateButton: some View {
+        if case .translating(let done, let total) = translator.state {
+            ProgressView().controlSize(.small).scaleEffect(0.6).frame(width: 16, height: 16)
+                .help("Translating… \(done)/\(total)")
+        }
+        let failure: String? = if case .failed(let message) = translator.state { message } else { nil }
+        Button {
+            if translator.isActive {
+                translator.stop()
+            } else {
+                translator.start(
+                    .init(
+                        agent: translateAgent, model: translation.model(for: translateAgent),
+                        targetLanguage: translation.targetLanguage))
+            }
+        } label: {
+            Image(systemName: "character.bubble")
+                .foregroundStyle(failure != nil ? Color.red : translator.isActive ? Color.green : Color.primary)
+        }
+        .buttonStyle(.borderless)
+        .disabled(navigator.url == nil)
+        .help(failure ?? (translator.isActive ? "Show original" : "Translate page to \(translation.targetLanguage)"))
     }
 
     private func button(_ symbol: String, help: String, enabled: Bool, action: @escaping () -> Void) -> some View {

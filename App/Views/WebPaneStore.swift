@@ -12,11 +12,13 @@ final class WebPaneNavigator: NSObject, ObservableObject, WKNavigationDelegate, 
     @Published private(set) var canGoBack = false
     @Published private(set) var canGoForward = false
     @Published private(set) var isLoading = false
+    let translator = WebPageTranslator()
     private var observations: [NSKeyValueObservation] = []
 
     override init() {
         webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         super.init()
+        translator.webView = webView
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -73,6 +75,10 @@ final class WebPaneNavigator: NSObject, ObservableObject, WKNavigationDelegate, 
         return URL(string: "https://" + trimmed)
     }
 
+    func webView(_: WKWebView, didFinish _: WKNavigation!) {
+        translator.pageDidLoad()
+    }
+
     // target=_blank / window.open: load in this same view rather than spawning a window.
     func webView(
         _ webView: WKWebView, createWebViewWith _: WKWebViewConfiguration,
@@ -118,6 +124,7 @@ final class WebPaneStore: ObservableObject {
     func close(worktreeID: String) {
         openWorktreeIDs.remove(worktreeID)
         navigators[worktreeID]?.webView.stopLoading()
+        navigators[worktreeID]?.translator.cancel()
         navigators[worktreeID] = nil
     }
 

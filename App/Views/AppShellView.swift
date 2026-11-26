@@ -294,7 +294,7 @@ extension AppShellView {
                 tabsStore: terminalTabs,
                 agentTabs: agentTabs,
                 agentBus: agentBus,
-                worktreePath: worktreePath,
+                worktreePath: worktreePath, translateAgent: agent(forWorktreePath: worktreePath),
                 onShellActivated: { focusedRole = .shell },
                 onAgentActivated: { role in
                     focusedRole = role

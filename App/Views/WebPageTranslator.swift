@@ -1,0 +1,221 @@
+import ArgusConfigKit
+import ArgusSupport
+import Foundation
+import HeadlessAgentKit
+import WebKit
+
+/// AI page translation for one web view: the page script collects text blocks, the worktree's
+/// default agent (a lightweight model, run headless) translates them in batches, and each result is
+/// inserted under its original block in a light-green box.
+@MainActor
+final class WebPageTranslator: ObservableObject {
+    enum State: Equatable {
+        case off
+        case translating(done: Int, total: Int)
+        case translated
+        case failed(String)
+    }
+
+    struct Settings: Sendable {
+        var agent: AgentSelection
+        var model: String
+        var targetLanguage: String
+    }
+
+    @Published private(set) var state: State = .off
+    weak var webView: WKWebView?
+    private var settings: Settings?
+    private var task: Task<Void, Never>?
+    private static let concurrency = 3
+
+    /// Translation stays on across navigations until the user turns it off.
+    var isActive: Bool { state != .off }
+
+    func start(_ settings: Settings) {
+        self.settings = settings
+        task?.cancel()
+        state = .translating(done: 0, total: 0)
+        task = Task { await run(settings) }
+    }
+
+    /// Back to the original text: cancels running agents and removes the inserted translations.
+    func stop() {
+        cancel()
+        state = .off
+        settings = nil
+        Task { _ = try? await webView?.evaluateJavaScript(Self.script + ";__argusTranslate.clear()") }
+    }
+
+    /// Cancels in-flight runs without touching the page (the web view is going away).
+    func cancel() {
+        task?.cancel()
+        task = nil
+    }
+
+    /// A new page finished loading while translation is on.
+    func pageDidLoad() {
+        guard isActive, let settings else { return }
+        start(settings)
+    }
+
+    // MARK: - Run
+
+    private func run(_ settings: Settings) async {
+        guard let webView else { return }
+        let segments = await collect(from: webView)
+        if Task.isCancelled { return }
+        guard !segments.isEmpty else {
+            state = .translated
+            return
+        }
+        let batches = PageTranslation.batches(segments)
+        var done = 0
+        var firstError: String?
+        var inserted = 0
+        state = .translating(done: 0, total: segments.count)
+
+        await withTaskGroup(of: BatchResult.self) { group in
+            var iterator = batches.makeIterator()
+            func addNext() {
+                guard let batch = iterator.next() else { return }
+                group.addTask { await Self.translate(batch, settings: settings) }
+            }
+            for _ in 0..<Self.concurrency { addNext() }
+            for await result in group {
+                if Task.isCancelled { group.cancelAll(); break }
+                done += result.count
+                inserted += result.translations.count
+                if firstError == nil { firstError = result.error }
+                await insert(result.translations, into: webView)
+                state = .translating(done: done, total: segments.count)
+                addNext()
+            }
+        }
+        if Task.isCancelled { return }
+        if inserted == 0, let firstError {
+            state = .failed(firstError)
+        } else {
+            state = .translated
+        }
+    }
+
+    private struct BatchResult: Sendable {
+        let count: Int
+        let translations: [Int: String]
+        let error: String?
+    }
+
+    private static func translate(_ batch: [TranslationSegment], settings: Settings) async -> BatchResult {
+        let agent = HeadlessAgent(
+            kind: settings.agent == .codex ? .codex : .claude,
+            model: settings.model, skipGitRepoCheck: true)
+        let runner = AgentRunner(agent: agent, workingDirectory: workingDirectory())
+        let prompt = PageTranslation.prompt(for: batch, targetLanguage: settings.targetLanguage)
+        var text = ""
+        var failure: String?
+        for await event in runner.run(prompt: prompt, mode: .reply, resumingSessionID: nil) {
+            switch event {
+            case .text(let chunk): text += chunk + "\n"
+            case .failed(let message): failure = message
+            case .sessionID, .finished: break
+            }
+        }
+        let parsed = PageTranslation.parseResponse(text)
+        let wanted = Set(batch.map(\.id))
+        let translations = parsed.filter { wanted.contains($0.key) }
+        let error = translations.isEmpty ? (failure ?? "The agent returned no translation.") : nil
+        return BatchResult(count: batch.count, translations: translations, error: error)
+    }
+
+    /// An empty folder of our own, so no project instructions (CLAUDE.md/AGENTS.md) are loaded and
+    /// there's no repo for page text to act on.
+    private static func workingDirectory() -> String {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let directory = (base ?? FileManager.default.temporaryDirectory)
+            .appendingPathComponent("argus/translate", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.path
+    }
+
+    // MARK: - Page bridge
+
+    private func collect(from webView: WKWebView) async -> [TranslationSegment] {
+        let result = try? await webView.evaluateJavaScript(Self.script + ";__argusTranslate.collect()")
+        guard let json = result as? String, let data = json.data(using: .utf8) else { return [] }
+        return (try? JSONDecoder().decode([TranslationSegment].self, from: data)) ?? []
+    }
+
+    private func insert(_ translations: [Int: String], into webView: WKWebView) async {
+        guard !translations.isEmpty else { return }
+        let object = Dictionary(uniqueKeysWithValues: translations.map { (String($0.key), $0.value) })
+        guard let data = try? JSONSerialization.data(withJSONObject: object),
+            let json = String(data: data, encoding: .utf8)
+        else { return }
+        _ = try? await webView.evaluateJavaScript("\(Self.script);__argusTranslate.insertAll(\(json))")
+    }
+
+    /// Idempotent: safe to evaluate before every call.
+    static let script = """
+        (function () {
+          if (window.__argusTranslate) return;
+          var BLOCKS = 'p,li,h1,h2,h3,h4,h5,h6,td,th,dt,dd,blockquote,figcaption,summary,div';
+          var SKIP = 'script,style,noscript,pre,code,textarea,input,select,svg,' +
+            '[contenteditable="true"],.argus-translation';
+          var nextId = 1;
+          var byId = {};
+          var style = document.createElement('style');
+          style.textContent = '.argus-translation{display:block;margin:2px 0;padding:2px 6px;border-radius:4px;' +
+            'background:#e3f5e1;color:inherit;font-size:inherit;}' +
+            '@media (prefers-color-scheme: dark){.argus-translation{background:#1f3a24;}}';
+          document.documentElement.appendChild(style);
+
+          function ownText(el) {
+            var clone = el.cloneNode(true);
+            clone.querySelectorAll('.argus-translation').forEach(function (n) { n.remove(); });
+            return (clone.textContent || '').replace(/\\s+/g, ' ').trim();
+          }
+          function eligible(el) {
+            if (el.closest(SKIP)) return false;
+            if (el.querySelector(BLOCKS)) return false; // only leaf blocks
+            if (el.querySelector(':scope > .argus-translation')) return false; // already done
+            var rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+          }
+          window.__argusTranslate = {
+            collect: function () {
+              var vh = window.innerHeight;
+              var near = [], far = [];
+              document.querySelectorAll(BLOCKS).forEach(function (el) {
+                if (!eligible(el)) return;
+                var text = ownText(el);
+                if (text.length < 2 || !/\\p{L}/u.test(text)) return;
+                var id = el.getAttribute('data-argus-tr-id');
+                if (!id) { id = String(nextId++); el.setAttribute('data-argus-tr-id', id); }
+                byId[id] = el;
+                var top = el.getBoundingClientRect().top;
+                var item = { id: Number(id), text: text.slice(0, 2000) };
+                (top > -vh && top < vh * 2 ? near : far).push(item);
+              });
+              return JSON.stringify(near.concat(far));
+            },
+            insertAll: function (map) {
+              Object.keys(map).forEach(function (id) {
+                var el = byId[id];
+                if (!el || el.querySelector(':scope > .argus-translation')) return;
+                var box = document.createElement('span');
+                box.className = 'argus-translation';
+                box.textContent = map[id];
+                el.appendChild(box);
+              });
+            },
+            clear: function () {
+              document.querySelectorAll('.argus-translation').forEach(function (n) { n.remove(); });
+              document.querySelectorAll('[data-argus-tr-id]').forEach(function (n) {
+                n.removeAttribute('data-argus-tr-id');
+              });
+              byId = {};
+            }
+          };
+        })()
+        """
+}
