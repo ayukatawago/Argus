@@ -38,6 +38,9 @@ extension Notification.Name {
     static let openDiffReviewForPath = Notification.Name("argus.openDiffReviewForPath")
     /// CLI-originated (`argus add`) request to track a repo in the sidebar; `userInfo["path"]`.
     static let addRepoForPath = Notification.Name("argus.addRepoForPath")
+    /// CLI-originated (`argus web`) request to show a URL in a worktree's web view; `userInfo["url"]`
+    /// (`URL`) and `["workspace"]` (the caller's directory — resolved to its worktree by the receiver).
+    static let openWebForPath = Notification.Name("argus.openWebForPath")
 }
 
 /// Manages a single floating NSWindow running a user-defined command in the active

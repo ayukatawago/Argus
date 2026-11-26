@@ -15,6 +15,8 @@ public enum ArgusURLRequest: Equatable, Sendable {
     case diff(workspace: String, base: String, head: String)
     case capture(Capture)
     case addRepo(path: String)
+    /// Show `url` (http(s) or a local `file:` URL) in the side web view of the worktree that owns `workspace`.
+    case web(url: URL, workspace: String)
 
     public struct Capture: Equatable, Sendable {
         public let mode: CaptureMode
@@ -26,6 +28,8 @@ public enum ArgusURLRequest: Equatable, Sendable {
         case unsupportedHost
         case missingWorkspace
         case missingPath
+        case missingURL
+        case unsupportedURL
         case pathNotAbsolute
         case missingOutput
         case outputNotAbsolute
@@ -68,9 +72,37 @@ public enum ArgusURLRequest: Equatable, Sendable {
             guard path.hasPrefix("/"), !path.contains("\0") else { return .failure(.pathNotAbsolute) }
             return .success(.addRepo(path: (path as NSString).standardizingPath))
 
+        case "web":
+            return parseWeb(value: value)
+
         default:
             return .failure(.unsupportedHost)
         }
+    }
+
+    private static func isShowable(_ url: URL) -> Bool {
+        switch url.scheme?.lowercased() {
+        case "http", "https":
+            return url.host?.isEmpty == false
+
+        case "file":
+            let host = url.host ?? ""
+            return (host.isEmpty || host == "localhost") && url.path.hasPrefix("/") && !url.path.contains("\0")
+
+        default:
+            return false
+        }
+    }
+
+    private static func parseWeb(value: (String) -> String?) -> Result<ArgusURLRequest, Rejection> {
+        guard let raw = value("url"), !raw.isEmpty else { return .failure(.missingURL) }
+        // Web pages and local files only: the scheme can be invoked by any local process, so a
+        // custom-scheme or `javascript:` URL has no business in the web view. A `file:` URL must be
+        // an absolute local path (no remote host); that it names a readable file is checked by the app.
+        guard let target = URL(string: raw), isShowable(target) else { return .failure(.unsupportedURL) }
+        guard let workspace = value("workspace"), !workspace.isEmpty else { return .failure(.missingWorkspace) }
+        guard workspace.hasPrefix("/"), !workspace.contains("\0") else { return .failure(.pathNotAbsolute) }
+        return .success(.web(url: target, workspace: (workspace as NSString).standardizingPath))
     }
 
     private static func parseCapture(

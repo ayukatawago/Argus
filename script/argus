@@ -6,7 +6,7 @@ set -euo pipefail
 # already running and activates it either way — see AppDelegate's
 # `application(_:open:)` in App/ArgusApp.swift for the receiving side.
 #
-# `diff`, `capture` and `add` are implemented today; add more as `cmd_<name>`
+# `diff`, `capture`, `add` and `web` are implemented today; add more as `cmd_<name>`
 # functions plus a case in `main` below, and a matching `host` case in
 # AppDelegate.
 
@@ -24,6 +24,12 @@ Commands:
   add <path>
       Add the git repo containing <path> to Argus's sidebar (a linked
       worktree adds its main repo). Does not select it or start an agent.
+
+  web <url> [--workspace <path>]
+      Show <url> (http, https, or a file:// URL to a local file) in the side
+      web view of the Argus worktree containing <path> (default: the current
+      directory). The worktree must already be open in Argus; its selection
+      is not changed.
 
   capture screenshot [--output <path>]
       Capture a screenshot of Argus's own window (PNG). Prints the output
@@ -121,6 +127,47 @@ cmd_diff() {
     workspace="$resolved"
 
     open "argus://diff?workspace=$(urlencode "$workspace")&from=$(urlencode "$from")&to=$(urlencode "$to")"
+}
+
+cmd_web() {
+    if [[ $# -eq 0 || "$1" == -* ]]; then
+        echo "error: argus web requires a <url>" >&2
+        usage >&2
+        exit 1
+    fi
+    local url="$1" workspace="."
+    shift
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --workspace)
+                workspace="${2:-}"
+                shift 2
+                ;;
+            *)
+                echo "error: unknown argument '$1'" >&2
+                usage >&2
+                exit 1
+                ;;
+        esac
+    done
+
+    case "$url" in
+        http://* | https://* | file:///*) ;;
+        *)
+            echo "error: '$url' is not an http(s) or file:/// URL" >&2
+            exit 1
+            ;;
+    esac
+
+    # Absolute and symlink-resolved, so Argus can match it against its worktree paths.
+    local resolved
+    if ! resolved="$(cd "$workspace" 2>/dev/null && pwd -P)"; then
+        echo "error: '$workspace' is not a directory" >&2
+        exit 1
+    fi
+
+    open "argus://web?url=$(urlencode "$url")&workspace=$(urlencode "$resolved")"
 }
 
 cmd_add() {
@@ -325,6 +372,10 @@ main() {
         add)
             shift
             cmd_add "$@"
+            ;;
+        web)
+            shift
+            cmd_web "$@"
             ;;
         capture)
             shift

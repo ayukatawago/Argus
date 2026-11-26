@@ -39,7 +39,15 @@ final class WebPaneNavigator: NSObject, ObservableObject, WKNavigationDelegate, 
         ]
     }
 
-    func load(_ url: URL) { webView.load(URLRequest(url: url)) }
+    /// A local file is loaded with read access to its own directory, so the page's relative CSS,
+    /// scripts and images resolve; WebKit refuses them otherwise.
+    func load(_ url: URL) {
+        if url.isFileURL {
+            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        } else {
+            webView.load(URLRequest(url: url))
+        }
+    }
 
     /// Turns what a user typed into a URL: a bare host gets `https://`, anything with a scheme is
     /// kept. Returns nil for empty input.

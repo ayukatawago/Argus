@@ -16,6 +16,7 @@ private struct DiffReviewRequest {
 private enum PendingShellRequest {
     case diff(DiffReviewRequest)
     case addRepo(String)
+    case web(url: URL, workspace: String)
 }
 
 @MainActor
@@ -63,6 +64,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
             case .addRepo(let path):
                 handleAddRepoRequest(path: path)
+
+            case .web(let url, let workspace):
+                deliver(.web(url: url, workspace: workspace))
             }
         }
     }
@@ -107,6 +111,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         case .addRepo(let path):
             NotificationCenter.default.post(name: .addRepoForPath, object: nil, userInfo: ["path": path])
+
+        case .web(let url, let workspace):
+            NotificationCenter.default.post(
+                name: .openWebForPath, object: nil, userInfo: ["url": url, "workspace": workspace])
         }
     }
 
