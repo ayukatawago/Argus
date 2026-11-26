@@ -15,7 +15,7 @@ extension TerminalViewState: @retroactive TerminalSurfaceOpenURLDelegate,
 
     public func terminalDidRequestOpenURL(_ url: String, kind: TerminalOpenURLKind) {
         guard let parsed = URL(string: url) else { return }
-        NSWorkspace.shared.open(parsed)
+        TerminalLinkRouter.open(parsed, modifiers: NSApp.currentEvent?.modifierFlags ?? [])
     }
 
     public func terminalDidUpdateHoverLink(_ url: String?) {

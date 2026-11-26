@@ -135,6 +135,10 @@ struct AgentSettingsView: View {
             Text("A project can override this from its sidebar repo header's context menu.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Toggle("Open terminal links in Argus's web view", isOn: $config.openLinksInApp)
+            Text("⌘-click opens a link in the web view; ⇧⌘-click opens it in the default browser.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 

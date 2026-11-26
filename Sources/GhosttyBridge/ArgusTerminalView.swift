@@ -23,7 +23,7 @@ final class ArgusTerminalView: AppTerminalView {
             let urlString = state.hoverLink,
             let url = URL(string: urlString)
         {
-            NSWorkspace.shared.open(url)
+            TerminalLinkRouter.open(url, modifiers: event.modifierFlags)
             return
         }
 
@@ -37,6 +37,7 @@ final class ArgusTerminalView: AppTerminalView {
             return
         }
 
+        let modifiers = event.modifierFlags
         // Resolve the click cell now: the event and view geometry are only valid on this turn.
         let point = convert(event.locationInWindow, from: nil)
         let scale = window?.backingScaleFactor ?? 2.0
@@ -52,7 +53,7 @@ final class ArgusTerminalView: AppTerminalView {
                 NSSound.beep()
                 return
             }
-            NSWorkspace.shared.open(target)
+            TerminalLinkRouter.open(target, modifiers: modifiers)
         }
     }
 

@@ -72,6 +72,7 @@ struct KeyboardSettingsView: View {
                 bindingRow("Command palette", key: $config.keyBindings.openCommandPalette)
                 bindingRow("Jump to waiting agent", key: $config.keyBindings.jumpToAttention)
                 bindingRow("Filter sidebar", key: $config.keyBindings.focusSidebarFilter)
+                bindingRow("Toggle web view", key: $config.keyBindings.toggleWebPane)
             }
             Text("Press \(config.leaderKey), then the key shown.")
                 .font(.caption)

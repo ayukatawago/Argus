@@ -10,6 +10,7 @@ public enum LeaderAction: CaseIterable, Hashable, Sendable {
     case reloadAgentPane, openDiskStatus, openDiffReview, openCodexUsage
     case newTerminalTab, nextTerminalTab, previousTerminalTab, closeTerminalTab
     case toggleAgentSplit, openCommandPalette, jumpToAttention, focusSidebarFilter
+    case toggleWebPane
 
     public var title: String { Self.table[self]?.title ?? "" }
 
@@ -52,6 +53,7 @@ public enum LeaderAction: CaseIterable, Hashable, Sendable {
         .openCommandPalette: Row("Command palette", \.openCommandPalette),
         .jumpToAttention: Row("Jump to waiting agent", \.jumpToAttention),
         .focusSidebarFilter: Row("Filter sidebar", \.focusSidebarFilter),
+        .toggleWebPane: Row("Toggle web view", \.toggleWebPane),
     ]
 }
 

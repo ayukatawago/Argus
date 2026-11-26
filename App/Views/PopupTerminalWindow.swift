@@ -30,6 +30,7 @@ extension Notification.Name {
     static let openCommandPalette = Notification.Name("argus.openCommandPalette")
     static let jumpToAttention = Notification.Name("argus.jumpToAttention")
     static let focusSidebarFilter = Notification.Name("argus.focusSidebarFilter")
+    static let toggleWebPane = Notification.Name("argus.toggleWebPane")
     /// Posted by `AppDelegate` for a CLI-originated `argus://diff` request — carries
     /// `workspace`/`base`/`head` in `userInfo` and, unlike `openDiffReview`, is resolved without
     /// consulting `WorkspaceStore` (the path is taken as-is, whether or not it's a tracked

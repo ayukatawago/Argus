@@ -63,6 +63,9 @@ public struct ArgusConfig: Codable, Equatable, Sendable {
     /// when the user drags the divider; clamped on read so a hand-edited value can't hide a pane.
     public var agentsOverTerminalRatio = ArgusConfig.defaultAgentsOverTerminalRatio
     public static let defaultAgentsOverTerminalRatio = 0.7
+    /// Cmd+click on a terminal link opens it in the in-app web view (Cmd+Shift+click always uses the
+    /// default browser). Off restores the old always-external behaviour.
+    public var openLinksInApp = true
 
     // Needed because we declare a custom init(from:).
     public init() {}
@@ -103,13 +106,14 @@ public struct ArgusConfig: Codable, Equatable, Sendable {
         projectAgents = rawProjectAgents.compactMapValues(AgentSelection.init(rawValue:))
         onboardingDismissed = read(.onboardingDismissed, defaults.onboardingDismissed)
         agentsOverTerminalRatio = read(.agentsOverTerminalRatio, defaults.agentsOverTerminalRatio)
+        openLinksInApp = read(.openLinksInApp, defaults.openLinksInApp)
     }
 
     private enum CodingKeys: String, CodingKey {
         case leaderKey, leaderTimeoutSeconds, keyBindings, agent, layout, agentPaneMode
         case claudeCommand, codexCommand, diskMonitor, github, environmentVariables, popupShortcuts
         case agentDisplayPatterns, projectAgents, codexUsage, claudeUsage, onboardingDismissed
-        case agentsOverTerminalRatio
+        case agentsOverTerminalRatio, openLinksInApp
     }
 
     /// `agentsOverTerminalRatio` limited to a range where both panes stay usable.

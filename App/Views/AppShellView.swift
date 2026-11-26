@@ -208,6 +208,7 @@ struct AppShellView: View {
             codexUsageStore.stop()
             claudeUsageStore.stop()
         }
+        .webPaneRouting(selectedWorktreeID: selectedWorktreeID, activeIDs: pool.activeIDs)
         .withAgentDisplayWatcher(agentDisplayWatcher, agentBus: agentBus, repos: store.repos)
         .onChange(of: pool.activeIDs) { _, ids in
             shellStateBus.updateActivePaths(ids)

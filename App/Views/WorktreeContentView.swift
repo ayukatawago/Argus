@@ -12,11 +12,28 @@ struct WorktreeContentView: View {
     @ObservedObject var tabsStore: TerminalTabsStore
     @ObservedObject var agentTabs: AgentTabsStore
     @ObservedObject var agentBus: AgentStateBus
+    @ObservedObject private var webPane = WebPaneStore.shared
     var worktreePath: String
     var onShellActivated: () -> Void = {}
     var onAgentActivated: (PaneRole) -> Void = { _ in }
 
     var body: some View {
+        if let worktreeID = agentTabs.worktreeID, webPane.isOpen(worktreeID) {
+            HSplitView {
+                layoutBody
+                    .frame(minWidth: 400)
+                WebPaneView(navigator: webPane.navigator(for: worktreeID)) {
+                    webPane.close(worktreeID: worktreeID)
+                }
+                .frame(minWidth: 280, idealWidth: 480)
+            }
+        } else {
+            layoutBody
+        }
+    }
+
+    @ViewBuilder
+    private var layoutBody: some View {
         switch layout {
         case .terminalAgent:
             terminalAgentLayout

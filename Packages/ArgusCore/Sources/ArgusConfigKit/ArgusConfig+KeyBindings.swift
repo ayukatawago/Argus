@@ -34,6 +34,7 @@ extension ArgusConfig {
         // Not "g": the default lazygit popup shortcut already claims it.
         public var jumpToAttention: String = "e"
         public var focusSidebarFilter: String = "f"
+        public var toggleWebPane: String = "b"
 
         // Memberwise init needed because we declare a custom init(from:).
         public init() {}
@@ -78,6 +79,7 @@ extension ArgusConfig {
             openCommandPalette = read("openCommandPalette", default: defaults.openCommandPalette)
             jumpToAttention = read("jumpToAttention", default: defaults.jumpToAttention)
             focusSidebarFilter = read("focusSidebarFilter", default: defaults.focusSidebarFilter)
+            toggleWebPane = read("toggleWebPane", default: defaults.toggleWebPane)
         }
     }
 }
