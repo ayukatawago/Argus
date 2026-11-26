@@ -32,6 +32,10 @@ doc and the installed CLI ever drift.
   & Security → Screen Recording). If a capture fails with a permission-
   related error, tell the user to grant it there and relaunch Argus — this
   can't be granted from the command line.
+- Troubleshooting a TCC denial while the toggle looks on: permission is checked per process, so
+  relaunch Argus after granting; quit duplicate instances (e.g. a DerivedData build alongside
+  /Applications — both share bundle ID `com.argus.app`); or run
+  `tccutil reset ScreenCapture com.argus.app` and grant again.
 - The `argus` CLI reachable one of two ways — check in this order:
 
   ```sh
