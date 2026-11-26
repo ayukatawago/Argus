@@ -56,4 +56,15 @@ struct LeaderActionTableTests {
         }
         #expect(Set(LeaderAction.allCases.map(\.title)).count == LeaderAction.allCases.count)
     }
+
+    @Test func webPaneDefaultsToBAndOpensLinksInApp() throws {
+        let config = ArgusConfig()
+        #expect(config.keyBindings.toggleWebPane == "b")
+        #expect(config.openLinksInApp)
+        let decoded = try JSONDecoder().decode(ArgusConfig.self, from: Data("{}".utf8))
+        #expect(decoded.openLinksInApp)
+        #expect(decoded.keyBindings.toggleWebPane == "b")
+        let off = try JSONDecoder().decode(ArgusConfig.self, from: Data(#"{"openLinksInApp":false}"#.utf8))
+        #expect(!off.openLinksInApp)
+    }
 }
