@@ -246,6 +246,18 @@ The shell pane's tmux session (`WorktreePane`'s `.shell` role) runs with `status
 
 Leader `t`/`]`/`[`/`x` are **context-sensitive on the focused pane** (`App/Views/AppShellView+TabBindings.swift`): on the shell pane they create/next/prev/close a tmux window as above; on the agent pane they open the other agent's tab, cycle between open tabs, and close the active tab (refused on the last one) instead. Leader `s` toggles the agent view's full/split display mode.
 
+## Web view
+
+Cmd+clicking a terminal link opens `http(s)` URLs in a collapsible right column of the detail area
+(`App/Views/WebPaneView.swift`, state in `WebPaneStore`) instead of the default browser; Cmd+Shift+click
+always uses the browser, and `ArgusConfig.openLinksInApp = false` restores the old behaviour. All three
+click paths in GhosttyBridge (`ArgusTerminalView` hover link and tmux-capture fallback,
+`TerminalViewState+URLOpen`) go through `TerminalLinkRouter`, whose `handler` the `webPaneRouting`
+modifier (`App/Views/AppShellView+WebPane.swift`) installs (GhosttyBridge can't see `WebPaneStore`) and
+re-installs when the selection or setting changes. State is per worktree and in memory, in the
+`WebPaneStore.shared` singleton: one `WKWebView` (wrapped by `WebPaneNavigator`) per worktree, dropped on
+close or when the worktree leaves `PanePool.activeIDs`. Leader `b` (`toggleWebPane`) toggles the column.
+
 ## Diff review
 
 `Packages/DiffReviewKit` (a local SPM package) provides a side-by-side diff review UI with PR-style inline comments; `App/Views/DiffReviewWindow.swift` hosts it as a floating popup (95% of the screen) opened via leader `w` or the toolbar's "Review diff" button (`.openDiffReview`), one window per worktree.
@@ -408,7 +420,9 @@ is additive and all of it is real spend. Parsed records are cached per file by `
 | `Packages/ArgusCore/Sources/Workspaces/WorkspaceStore.swift` | Repo/worktree scanning orchestrator; parsing (`WorktreeListParser`) and discovery (`RepoScanner`) are separate testable files in the same target |
 | `Packages/ArgusCore/Package.swift` | ArgusCore's five targets + their internal dependency graph — edit this to add a file to a new target |
 | `Sources/GhosttyBridge/WorktreePane.swift` | ghostty surface lifecycle per pane |
-| `Sources/GhosttyBridge/TerminalViewState+URLOpen.swift` | Cmd+click terminal links → open in browser |
+| `Sources/GhosttyBridge/TerminalViewState+URLOpen.swift` | Cmd+click terminal links → `TerminalLinkRouter` (in-app web view or browser) |
+| `Sources/GhosttyBridge/TerminalLinkRouter.swift` | Hook `App/` installs to claim clicked URLs; falls back to `NSWorkspace` |
+| `App/Views/WebPaneStore.swift` / `WebPaneView.swift` | Per-worktree in-app `WKWebView` state + the right-column UI |
 | `Packages/DiffReviewKit/Sources/DiffReviewKit/DiffReviewModel.swift` | Diff-review state owner + agent-run orchestration |
 | `Packages/DiffReviewKit/Sources/DiffReviewKit/Agent/AgentRunner.swift` | Spawns headless Claude/Codex CLI, streams stream-json |
 | `project.yml` | XcodeGen project definition — edit this, not the `.xcodeproj` |
