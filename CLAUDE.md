@@ -259,7 +259,7 @@ re-installs when the selection or setting changes. State is per worktree and in 
 close or when the worktree leaves `PanePool.activeIDs`. Leader `b` (`toggleWebPane`) toggles the column.
 
 `argus web <url> [--workspace <path>]` (`argus://web`, skill `skills/argus-web`) shows an `http(s)` URL (or a `file:///` URL to an
-existing regular file, loaded with read access to its own directory only) in
+existing regular file, loaded with read access to its enclosing git checkout, else its own directory) in
 the web view of the worktree containing the caller's directory (default `$PWD`): the same modifier
 resolves it with `WorktreePathMatcher` (longest worktree path that is an ancestor of the caller's, symlinks
 resolved) against `PanePool.activeIDs`. Like `argus add` it never spawns panes for a worktree that isn't
