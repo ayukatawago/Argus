@@ -258,6 +258,14 @@ re-installs when the selection or setting changes. State is per worktree and in 
 `WebPaneStore.shared` singleton: one `WKWebView` (wrapped by `WebPaneNavigator`) per worktree, dropped on
 close or when the worktree leaves `PanePool.activeIDs`. Leader `b` (`toggleWebPane`) toggles the column.
 
+`argus web <url> [--workspace <path>]` (`argus://web`, skill `skills/argus-web`) shows an `http(s)` URL (or a `file:///` URL to an
+existing regular file, loaded with read access to its own directory only) in
+the web view of the worktree containing the caller's directory (default `$PWD`): the same modifier
+resolves it with `WorktreePathMatcher` (longest worktree path that is an ancestor of the caller's, symlinks
+resolved) against `PanePool.activeIDs`. Like `argus add` it never spawns panes for a worktree that isn't
+already open (an alert says so instead), and it doesn't change the selection, so a background agent can't
+steal focus.
+
 ## Diff review
 
 `Packages/DiffReviewKit` (a local SPM package) provides a side-by-side diff review UI with PR-style inline comments; `App/Views/DiffReviewWindow.swift` hosts it as a floating popup (95% of the screen) opened via leader `w` or the toolbar's "Review diff" button (`.openDiffReview`), one window per worktree.
@@ -400,7 +408,7 @@ is additive and all of it is real spend. Parsed records are cached per file by `
 | `Packages/ArgusCore/Sources/ArgusSupport/JSONLCursor.swift` | Pure: offset + carry + truncation/rotation detection; yields only complete lines (used by `JSONLTailer` and `JSONLFileReader`) |
 | `Packages/ArgusCore/Sources/ArgusSupport/ShellQuote.swift` / `TmuxCommand.swift` | Pure: POSIX single-quote escaping; tmux binary discovery (`ARGUS_TMUX`), `new-session -A` command line and argv builders, `listing(from:)` ("no server running" = empty listing). `Sources/GhosttyBridge/Tmux.swift` is the one runner |
 | `Packages/ArgusCore/Sources/Workspaces/RepoAddPlanner.swift` | Pure: how `argus add <path>` changes roots/excluded paths so a repo appears exactly once (symlink-resolved compare; a child of a non-git root is already scanned, a child of a git-repo root needs its own root). `WorkspaceStore.addRepo` applies it; the add never selects the worktree, since a URL must not spawn a shell/agent |
-| `Packages/ArgusCore/Sources/ArgusSupport/ArgusURLRequest.swift` | Pure: parses/validates `argus://diff`, `argus://add` and `argus://capture` (capture output needs a `.png`/`.mov`/`.mp4` extension and may only replace a regular file) |
+| `Packages/ArgusCore/Sources/ArgusSupport/ArgusURLRequest.swift` | Pure: parses/validates `argus://diff`, `argus://add`, `argus://web` (http(s) and local `file:` URLs) and `argus://capture` (capture output needs a `.png`/`.mov`/`.mp4` extension and may only replace a regular file) |
 | `Packages/ArgusCore/Sources/ArgusSupport/JSONQuotedValue.swift` | Pure: escape-decoding `"key":"value"` scan for hot paths / truncated windows (cwd, entrypoint, timestamp) |
 | `Packages/ArgusCore/Sources/Monitors/DiskCleanupCatalog.swift` / `GitHubClient.swift` / `CodexUsageSummary.swift` | Pure-ish: cleanup discovery + deletion safety rules; injectable GitHub REST client + PR models; today's per-model Codex cost summary shared by the chip and its popover |
 | `Packages/ArgusCore/Sources/ArgusSupport/JSONLFileReader.swift` | Bounded-memory whole-file JSONL line reader (vs. `JSONLTailer`'s append-streaming) |
