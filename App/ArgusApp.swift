@@ -290,6 +290,10 @@ struct ArgusApp: App {
         }
         .defaultSize(width: 1200, height: 800)
         .windowStyle(.titleBar)
+        // `argus://` URLs are handled by `AppDelegate.application(_:open:)`. Without this, SwiftUI also
+        // treats each one as a request to open the scene and re-presents the window, which shows as
+        // the whole window fading out and back in on every `argus diff`/`argus web`.
+        .handlesExternalEvents(matching: [])
         .commands {
             CommandGroup(after: .windowArrangement) {
                 Button("Open nvim") {
@@ -319,5 +323,6 @@ struct ArgusApp: App {
         }
         .defaultSize(width: 540, height: 460)
         .windowResizability(.contentMinSize)
+        .handlesExternalEvents(matching: [])
     }
 }
