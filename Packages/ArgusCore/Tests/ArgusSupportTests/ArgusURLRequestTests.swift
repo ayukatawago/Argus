@@ -138,4 +138,35 @@ struct ArgusURLRequestTests {
         #expect(ArgusURLRequest.fileSystemItemKind(link.path) == .other)
         #expect(ArgusURLRequest.fileSystemItemKind(dir.path) == .other)
     }
+
+    // MARK: web
+
+    @Test("a web request carries an http(s) URL and an absolute workspace")
+    func web() throws {
+        let url = try #require(URL(string: "https://example.com/a?b=c"))
+        #expect(
+            parse("argus://web?url=https%3A%2F%2Fexample.com%2Fa%3Fb%3Dc&workspace=/r/../w")
+                == .success(.web(url: url, workspace: "/w")))
+    }
+
+    @Test("a web request accepts a local file URL, but not a remote one")
+    func webFile() throws {
+        let local = try #require(URL(string: "file:///Users/me/docs/a%20b.html"))
+        #expect(
+            parse("argus://web?url=file%3A%2F%2F%2FUsers%2Fme%2Fdocs%2Fa%2520b.html&workspace=/w")
+                == .success(.web(url: local, workspace: "/w")))
+        #expect(
+            parse("argus://web?url=file%3A%2F%2Fevil.example%2Fshare%2Fa.html&workspace=/w")
+                == .failure(.unsupportedURL))
+        #expect(parse("argus://web?url=file%3Arelative.html&workspace=/w") == .failure(.unsupportedURL))
+    }
+
+    @Test("a web request needs a web URL and a workspace")
+    func webRejections() {
+        #expect(parse("argus://web?workspace=/w") == .failure(.missingURL))
+        #expect(parse("argus://web?url=ftp%3A%2F%2Fexample.com%2Fa&workspace=/w") == .failure(.unsupportedURL))
+        #expect(parse("argus://web?url=javascript%3Aalert(1)&workspace=/w") == .failure(.unsupportedURL))
+        #expect(parse("argus://web?url=https%3A%2F%2Fexample.com") == .failure(.missingWorkspace))
+        #expect(parse("argus://web?url=https%3A%2F%2Fexample.com&workspace=w") == .failure(.pathNotAbsolute))
+    }
 }
