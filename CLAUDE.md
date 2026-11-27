@@ -271,7 +271,8 @@ check, and it doesn't change the selection, so a background agent can't steal fo
 ### Page translation
 
 The web view's translate button (`character.bubble`, `App/Views/WebPaneView.swift`) translates the page
-with the worktree's default agent (`config.agent` / `projectAgents` override) run headless via
+with the global default agent (`config.agent`, never a `projectAgents` override, since the column is
+shared by every worktree) run headless via
 `HeadlessAgentKit` with a lightweight model (`ArgusConfig.webTranslation`: `claude-haiku-5-5`,
 `gpt-6-luna`, target language default Japanese, all in Settings → Agent). `WebPageTranslator`
 injects a small idempotent script that collects leaf text blocks (viewport first), sends them in
