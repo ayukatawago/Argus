@@ -89,47 +89,84 @@ final class WebPaneNavigator: NSObject, ObservableObject, WKNavigationDelegate, 
     }
 }
 
-/// Per-worktree in-app browser state for the detail area's right column. In memory only; a
-/// worktree's page (and back/forward history) lives as long as its column is open.
+/// One tab of the shared web column; its navigator owns the tab's `WKWebView` and translator.
+@MainActor
+struct WebTab: Identifiable {
+    let id = UUID()
+    let navigator = WebPaneNavigator()
+}
+
+/// In-app browser state for the detail area's right column, shared by every worktree. In memory
+/// only; each opened link is a tab, and tabs live until closed.
 @MainActor
 final class WebPaneStore: ObservableObject {
     static let shared = WebPaneStore()
 
-    @Published private(set) var openWorktreeIDs: Set<String> = []
-    private var navigators: [String: WebPaneNavigator] = [:]
+    @Published private(set) var tabs: [WebTab] = []
+    @Published private(set) var activeTabID: UUID?
+    @Published private(set) var isVisible = false
+    /// Width the user dragged the column to, kept across worktrees and open/close. Nil until they drag.
+    @Published var widthOverride: CGFloat?
 
-    func isOpen(_ id: String) -> Bool { openWorktreeIDs.contains(id) }
-
-    func navigator(for id: String) -> WebPaneNavigator {
-        if let existing = navigators[id] { return existing }
-        let created = WebPaneNavigator()
-        navigators[id] = created
-        return created
+    var activeNavigator: WebPaneNavigator? {
+        tabs.first { $0.id == activeTabID }?.navigator
     }
 
-    func open(_ url: URL, worktreeID: String) {
-        navigator(for: worktreeID).load(url)
-        openWorktreeIDs.insert(worktreeID)
+    /// Compares URLs ignoring a trailing slash, so `https://a.com` and `https://a.com/` match.
+    static func sameURL(_ lhs: URL?, _ rhs: URL?) -> Bool {
+        guard let lhs, let rhs else { return false }
+        func normalized(_ url: URL) -> String {
+            var text = url.absoluteString
+            while text.hasSuffix("/") { text.removeLast() }
+            return text
+        }
+        return normalized(lhs) == normalized(rhs)
     }
 
-    func toggle(worktreeID: String) {
-        if isOpen(worktreeID) {
-            close(worktreeID: worktreeID)
+    /// Shows `url` in a tab: an existing tab already on it is activated and reloaded, else a new one.
+    func open(_ url: URL) {
+        if let existing = tabs.first(where: { Self.sameURL($0.navigator.url, url) }) {
+            activeTabID = existing.id
+            existing.navigator.load(url)
         } else {
-            _ = navigator(for: worktreeID)
-            openWorktreeIDs.insert(worktreeID)
+            let tab = WebTab()
+            tab.navigator.load(url)
+            tabs.append(tab)
+            activeTabID = tab.id
+        }
+        isVisible = true
+    }
+
+    func newTab() {
+        let tab = WebTab()
+        tabs.append(tab)
+        activeTabID = tab.id
+        isVisible = true
+    }
+
+    func select(_ id: UUID) {
+        if tabs.contains(where: { $0.id == id }) { activeTabID = id }
+    }
+
+    func closeTab(_ id: UUID) {
+        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+        let tab = tabs.remove(at: index)
+        tab.navigator.webView.stopLoading()
+        tab.navigator.translator.cancel()
+        if activeTabID == id {
+            activeTabID = tabs.isEmpty ? nil : tabs[min(index, tabs.count - 1)].id
+        }
+        if tabs.isEmpty { isVisible = false }
+    }
+
+    func toggle() {
+        if isVisible {
+            isVisible = false
+        } else {
+            if tabs.isEmpty { newTab() }
+            isVisible = true
         }
     }
 
-    func close(worktreeID: String) {
-        openWorktreeIDs.remove(worktreeID)
-        navigators[worktreeID]?.webView.stopLoading()
-        navigators[worktreeID]?.translator.cancel()
-        navigators[worktreeID] = nil
-    }
-
-    /// Drops every worktree whose panes were released (`PanePool.activeIDs` no longer has it).
-    func prune(keeping activeIDs: Set<String>) {
-        for id in navigators.keys where !activeIDs.contains(id) { close(worktreeID: id) }
-    }
+    func hide() { isVisible = false }
 }

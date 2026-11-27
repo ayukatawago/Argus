@@ -97,6 +97,70 @@ struct WebPaneView: View {
     }
 }
 
+/// The shared column: tab bar above the active tab's toolbar + page.
+struct WebColumnView: View {
+    @ObservedObject var store: WebPaneStore
+    var translateAgent: AgentSelection
+    var translation: ArgusConfig.WebTranslation
+
+    var body: some View {
+        VStack(spacing: 0) {
+            WebTabBarView(store: store)
+            if let tabID = store.activeTabID, let navigator = store.activeNavigator {
+                WebPaneView(
+                    navigator: navigator, translateAgent: translateAgent, translation: translation,
+                    onClose: store.hide
+                )
+                .id(tabID)
+            } else {
+                Spacer()
+            }
+        }
+    }
+}
+
+/// The detail area: `content` (always the HStack's first child, so showing the column never changes
+/// its identity and the terminals are only resized, not rebuilt) plus the shared web column.
+struct DetailWithWebColumn<Content: View>: View {
+    @ObservedObject var store: WebPaneStore
+    var translateAgent: AgentSelection
+    var translation: ArgusConfig.WebTranslation
+    @ViewBuilder var content: Content
+
+    private static var minWebWidth: CGFloat { 280 }
+    /// What the shell + agent panes need (each has a 200pt minimum).
+    private static var minLayoutWidth: CGFloat { 400 }
+
+    var body: some View {
+        GeometryReader { geometry in
+            HStack(spacing: 0) {
+                content
+                if store.isVisible {
+                    WebPaneDivider(
+                        width: Binding(
+                            get: { webWidth(in: geometry.size.width) }, set: { store.widthOverride = $0 }),
+                        range: Self.minWebWidth...maxWebWidth(in: geometry.size.width)
+                    )
+                    WebColumnView(store: store, translateAgent: translateAgent, translation: translation)
+                        .frame(width: webWidth(in: geometry.size.width))
+                        .transition(.move(edge: .trailing))
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: store.isVisible)
+        }
+        .clipped()
+    }
+
+    private func webWidth(in total: CGFloat) -> CGFloat {
+        let wanted = store.widthOverride ?? (total - WebPaneDivider.thickness) / 2
+        return min(max(wanted, Self.minWebWidth), maxWebWidth(in: total))
+    }
+
+    private func maxWebWidth(in total: CGFloat) -> CGFloat {
+        max(Self.minWebWidth, total - Self.minLayoutWidth)
+    }
+}
+
 /// Hosts an existing, store-owned `WKWebView` — never creates one, so the page survives the
 /// column being re-rendered or the worktree being switched away and back.
 private struct WebViewRepresentable: NSViewRepresentable {

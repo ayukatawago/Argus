@@ -208,7 +208,7 @@ struct AppShellView: View {
             codexUsageStore.stop()
             claudeUsageStore.stop()
         }
-        .webPaneRouting(selectedWorktreeID: selectedWorktreeID, activeIDs: pool.activeIDs)
+        .webPaneRouting()
         .withAgentDisplayWatcher(agentDisplayWatcher, agentBus: agentBus, repos: store.repos)
         .onChange(of: pool.activeIDs) { _, ids in
             shellStateBus.updateActivePaths(ids)
@@ -282,29 +282,28 @@ extension AppShellView {
         return agentBus.worktreeState(for: id)
     }
 
-    @ViewBuilder
     fileprivate var terminalDetail: some View {
         let config = configStore.config
-        if let worktreePath = agentTabs.worktreePath {
-            WorktreeContentView(
-                layout: config.layout,
-                shellHost: pool.shellHost,
-                claudeHost: pool.claudeHost,
-                codexHost: pool.codexHost,
-                tabsStore: terminalTabs,
-                agentTabs: agentTabs,
-                agentBus: agentBus,
-                worktreePath: worktreePath, translateAgent: agent(forWorktreePath: worktreePath),
-                onShellActivated: { focusedRole = .shell },
-                onAgentActivated: { role in
-                    focusedRole = role
-                    Task { @MainActor in pool.host(for: role).focusActiveTerminal() }
-                }
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(terminalBackground)
-        } else {
-            WelcomeView(store: store)
+        let path = agentTabs.worktreePath
+        return DetailWithWebColumn(
+            store: WebPaneStore.shared, translateAgent: path.map(agent(forWorktreePath:)) ?? config.agent,
+            translation: config.webTranslation
+        ) {
+            if let path {
+                WorktreeContentView(
+                    layout: config.layout, shellHost: pool.shellHost, claudeHost: pool.claudeHost,
+                    codexHost: pool.codexHost, tabsStore: terminalTabs, agentTabs: agentTabs, agentBus: agentBus,
+                    worktreePath: path, onShellActivated: { focusedRole = .shell },
+                    onAgentActivated: { role in
+                        focusedRole = role
+                        Task { @MainActor in pool.host(for: role).focusActiveTerminal() }
+                    }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(terminalBackground)
+            } else {
+                WelcomeView(store: store)
+            }
         }
     }
 
