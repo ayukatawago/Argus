@@ -16,8 +16,10 @@ final class WebPaneNavigator: NSObject, ObservableObject, WKNavigationDelegate, 
     private var observations: [NSKeyValueObservation] = []
 
     override init() {
-        webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let configuration = WKWebViewConfiguration()
+        webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
+        translator.install(on: configuration.userContentController)
         translator.webView = webView
         webView.navigationDelegate = self
         webView.uiDelegate = self

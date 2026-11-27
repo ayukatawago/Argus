@@ -26,16 +26,43 @@ final class WebPageTranslator: ObservableObject {
     weak var webView: WKWebView?
     private var settings: Settings?
     private var task: Task<Void, Never>?
+    /// The page's DOM changed (popup, lazy content, SPA route) while a run was in flight.
+    private var rescanPending = false
     private static let concurrency = 3
+    static let messageName = "argusTranslate"
 
     /// Translation stays on across navigations until the user turns it off.
     var isActive: Bool { state != .off }
 
+    /// Registers the page's DOM-change notifications on a web view's content controller.
+    func install(on controller: WKUserContentController) {
+        controller.add(DOMChangeHandler(translator: self), name: Self.messageName)
+    }
+
     func start(_ settings: Settings) {
         self.settings = settings
         task?.cancel()
+        rescanPending = false
         state = .translating(done: 0, total: 0)
-        task = Task { await run(settings) }
+        task = Task { await runLoop(settings) }
+    }
+
+    /// The page script saw new or changed content: translate just that, once any current run ends.
+    fileprivate func domDidChange() {
+        guard isActive, let settings else { return }
+        if task != nil {
+            rescanPending = true
+            return
+        }
+        task = Task { await runLoop(settings) }
+    }
+
+    private func runLoop(_ settings: Settings) async {
+        repeat {
+            rescanPending = false
+            await run(settings)
+        } while rescanPending && !Task.isCancelled
+        if !Task.isCancelled { task = nil }
     }
 
     /// Back to the original text: cancels running agents and removes the inserted translations.
@@ -43,6 +70,7 @@ final class WebPageTranslator: ObservableObject {
         cancel()
         state = .off
         settings = nil
+        rescanPending = false
         Task { _ = try? await webView?.evaluateJavaScript(Self.script + ";__argusTranslate.clear()") }
     }
 
@@ -56,6 +84,14 @@ final class WebPageTranslator: ObservableObject {
     func pageDidLoad() {
         guard isActive, let settings else { return }
         start(settings)
+    }
+
+    private final class DOMChangeHandler: NSObject, WKScriptMessageHandler {
+        weak var translator: WebPageTranslator?
+        init(translator: WebPageTranslator) { self.translator = translator }
+        func userContentController(_: WKUserContentController, didReceive _: WKScriptMessage) {
+            MainActor.assumeIsolated { translator?.domDidChange() }
+        }
     }
 
     // MARK: - Run
@@ -140,7 +176,8 @@ final class WebPageTranslator: ObservableObject {
     // MARK: - Page bridge
 
     private func collect(from webView: WKWebView) async -> [TranslationSegment] {
-        let result = try? await webView.evaluateJavaScript(Self.script + ";__argusTranslate.collect()")
+        let call = ";__argusTranslate.observe();__argusTranslate.collect()"
+        let result = try? await webView.evaluateJavaScript(Self.script + call)
         guard let json = result as? String, let data = json.data(using: .utf8) else { return [] }
         return (try? JSONDecoder().decode([TranslationSegment].self, from: data)) ?? []
     }
@@ -163,6 +200,9 @@ final class WebPageTranslator: ObservableObject {
             '[contenteditable="true"],.argus-translation';
           var nextId = 1;
           var byId = {};
+          var texts = {};   // id -> text last sent for translation
+          var counts = {};  // id -> times (re)collected, caps live-updating text
+          var observer = null;
           var style = document.createElement('style');
           style.textContent = '.argus-translation{display:block;margin:2px 0;padding:2px 6px;border-radius:4px;' +
             'background:#e3f5e1;color:inherit;font-size:inherit;}' +
@@ -177,7 +217,6 @@ final class WebPageTranslator: ObservableObject {
           function eligible(el) {
             if (el.closest(SKIP)) return false;
             if (el.querySelector(BLOCKS)) return false; // only leaf blocks
-            if (el.querySelector(':scope > .argus-translation')) return false; // already done
             var rect = el.getBoundingClientRect();
             return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== 'hidden';
           }
@@ -190,7 +229,16 @@ final class WebPageTranslator: ObservableObject {
                 var text = ownText(el);
                 if (text.length < 2 || !/\\p{L}/u.test(text)) return;
                 var id = el.getAttribute('data-argus-tr-id');
-                if (!id) { id = String(nextId++); el.setAttribute('data-argus-tr-id', id); }
+                if (id && texts[id] === text) return; // unchanged since last pass
+                if (id) {
+                  if ((counts[id] || 0) >= 3) return; // live-updating text: stop re-translating
+                  el.querySelectorAll(':scope > .argus-translation').forEach(function (n) { n.remove(); });
+                } else {
+                  id = String(nextId++);
+                  el.setAttribute('data-argus-tr-id', id);
+                }
+                texts[id] = text;
+                counts[id] = (counts[id] || 0) + 1;
                 byId[id] = el;
                 var top = el.getBoundingClientRect().top;
                 var item = { id: Number(id), text: text.slice(0, 2000) };
@@ -198,10 +246,38 @@ final class WebPageTranslator: ObservableObject {
               });
               return JSON.stringify(near.concat(far));
             },
+            observe: function () {
+              if (observer || !document.body) return;
+              function ours(node) {
+                var el = node.nodeType === 1 ? node : node.parentElement;
+                return !!(el && el.closest && el.closest('.argus-translation'));
+              }
+              var timer = null, last = 0;
+              function notify() {
+                timer = null;
+                last = Date.now();
+                window.webkit.messageHandlers.argusTranslate.postMessage(1);
+              }
+              observer = new MutationObserver(function (muts) {
+                var relevant = muts.some(function (m) {
+                  if (ours(m.target)) return false;
+                  if (m.type !== 'childList') return true;
+                  var nodes = Array.from(m.addedNodes).concat(Array.from(m.removedNodes));
+                  return nodes.length === 0 || nodes.some(function (n) { return !ours(n); });
+                });
+                if (!relevant || timer) return;
+                timer = setTimeout(notify, Math.max(500, 1500 - (Date.now() - last)));
+              });
+              observer.observe(document.body, {
+                childList: true, subtree: true, characterData: true,
+                attributes: true,
+                attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-hidden', 'aria-expanded']
+              });
+            },
             insertAll: function (map) {
               Object.keys(map).forEach(function (id) {
                 var el = byId[id];
-                if (!el || el.querySelector(':scope > .argus-translation')) return;
+                if (!el || !el.isConnected || el.querySelector(':scope > .argus-translation')) return;
                 var box = document.createElement('span');
                 box.className = 'argus-translation';
                 box.textContent = map[id];
@@ -214,6 +290,9 @@ final class WebPageTranslator: ObservableObject {
                 n.removeAttribute('data-argus-tr-id');
               });
               byId = {};
+              texts = {};
+              counts = {};
+              if (observer) { observer.disconnect(); observer = null; }
             }
           };
         })()
