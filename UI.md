@@ -74,9 +74,10 @@ WorktreeContentView (SwiftUI View)
 ├── .terminalAgent:       HSplitView { shellPane | agentPane }
 └── .agentsOverTerminal:  RatioVSplitView { agentPane / shellPane }  (70/30 by default, draggable; ratio saved to `ArgusConfig.agentsOverTerminalRatio`)
 
-WebPaneView (optional third column, per worktree; wraps the layout above in an HSplitView while open)
-├── toolbar: back / forward / reload / address field / open in browser / close
-└── WKWebView (WebPaneStore-owned)
+DetailWithWebColumn → WebColumnView (optional right column shared by all worktrees; sits beside WorktreeContentView)
+├── WebTabBarView — one chip per open page
+├── WebPaneView toolbar: back / forward / reload / address field / open in browser / close
+└── WKWebView (one per tab, WebPaneStore-owned)
 
 shellPane
 ├── TerminalTabBarView   — tmux-window tabs, mirrors the shell session

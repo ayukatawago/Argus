@@ -1,23 +1,22 @@
 ---
 name: argus-web
-description: This skill should be used when the user asks to "open this URL in Argus", "open this HTML file in Argus", "show this page in Argus's web view", "open the dev server in Argus's side browser", "preview this in the Argus web view", or otherwise wants a web page (a dev server, docs page, PR link, localhost URL) or a local file (an HTML report, spec, or doc via a `file://` URL) displayed in Argus's side WebView for the current workspace from the command line via the `argus` CLI. Requires the `argus` CLI (from https://github.com/ayukatawago/argus) to be installed; macOS only.
+description: This skill should be used when the user asks to "open this URL in Argus", "open this HTML file in Argus", "show this page in Argus's web view", "open the dev server in Argus's side browser", "preview this in the Argus web view", or otherwise wants a web page (a dev server, docs page, PR link, localhost URL) or a local file (an HTML report, spec, or doc via a `file://` URL) displayed in Argus's side WebView (shared tabbed column) from the command line via the `argus` CLI. Requires the `argus` CLI (from https://github.com/ayukatawago/argus) to be installed; macOS only.
 ---
 
-Open a URL in Argus's side web view for the current workspace using the `argus` CLI.
+Open a URL in Argus's side web view (a new tab in the shared column) using the `argus` CLI.
 
 ## What this does
 
 `argus` is a small command-line dispatcher shipped with the Argus macOS app
 (a git-worktree-aware terminal manager). Its `web` subcommand shows an
-`http`/`https` URL, or a local file given as a `file://` URL, in the collapsible web view column on the right of the
-workspace's window — the same column Cmd+clicking a terminal link opens — with
-back/forward/reload and an address field. The page belongs to the *worktree*
-the command is run from, so each worktree keeps its own page and history.
+`http`/`https` URL, or a local file given as a `file://` URL, as a new tab in the collapsible web view column on the right of
+Argus's window — the same column Cmd+clicking a terminal link opens — with
+back/forward/reload and an address field. The column is shared by every
+worktree, so the tab shows up whichever worktree is selected; a URL a tab
+already shows just activates that tab.
 
-It does not switch Argus to that worktree and does not start a shell or
-agent: the worktree must already be open in Argus (any worktree you are
-running an agent or shell in through Argus is). If it isn't, Argus shows an
-alert instead. `argus --help` is the source of truth if this doc and the
+It does not switch Argus to another worktree and does not start a shell or
+agent, and the directory you run it from no longer matters. `argus --help` is the source of truth if this doc and the
 installed CLI ever drift.
 
 ## Requirements
@@ -55,9 +54,8 @@ argus web <url> [--workspace <path>]
   file's enclosing git checkout (else its own directory), but not from elsewhere on disk. To turn a path
   into a URL: `echo "file://$(realpath docs/overview.html)"` (add encoding if
   the path has spaces).
-- `--workspace <path>` — optional, defaults to the current directory. Any
-  directory inside the target worktree works (a subdirectory is fine); it is
-  resolved to the worktree that contains it.
+- `--workspace <path>` — optional and now ignored (the web column is shared
+  by all worktrees); still accepted so existing invocations keep working.
 
 ## Examples
 
@@ -65,12 +63,9 @@ argus web <url> [--workspace <path>]
 # Show the local dev server beside the terminal and agent panes
 argus web http://localhost:3000
 
-# Show a docs page for the worktree you are in, from a subdirectory
+# Show a docs page (opens as another tab)
 argus web "https://developer.apple.com/documentation/webkit/wkwebview"
 
 # Preview a local HTML file (a generated report, a spec, rendered docs)
 argus web file:///Users/me/work/docs/specs/overview.html
-
-# Target a different open worktree
-argus web http://localhost:8080 --workspace ~/code/some-project
 ```

@@ -255,17 +255,18 @@ always uses the browser, and `ArgusConfig.openLinksInApp = false` restores the o
 click paths in GhosttyBridge (`ArgusTerminalView` hover link and tmux-capture fallback,
 `TerminalViewState+URLOpen`) go through `TerminalLinkRouter`, whose `handler` the `webPaneRouting`
 modifier (`App/Views/AppShellView+WebPane.swift`) installs (GhosttyBridge can't see `WebPaneStore`) and
-re-installs when the selection or setting changes. State is per worktree and in memory, in the
-`WebPaneStore.shared` singleton: one `WKWebView` (wrapped by `WebPaneNavigator`) per worktree, dropped on
-close or when the worktree leaves `PanePool.activeIDs`. Leader `b` (`toggleWebPane`) toggles the column.
+re-installs when the setting changes. There is **one** column shared by every worktree (state in the
+`WebPaneStore.shared` singleton, in memory only): each opened link is a tab (`WebTab`, one
+`WebPaneNavigator`/`WKWebView` each; tab bar `App/Views/WebTabBarView.swift`), and opening a URL that an
+existing tab already shows activates and reloads that tab instead of adding a duplicate. Switching
+worktrees leaves the tabs, visibility and dragged width untouched; `DetailWithWebColumn` (WebPaneView.swift)
+hosts the column beside the whole worktree content. Leader `b` (`toggleWebPane`) shows/hides it, the
+header's close button hides it but keeps the tabs, and closing the last tab hides it.
 
-`argus web <url> [--workspace <path>]` (`argus://web`, skill `skills/argus-web`) shows an `http(s)` URL (or a `file:///` URL to an
-existing regular file, loaded with read access to its enclosing git checkout, else its own directory) in
-the web view of the worktree containing the caller's directory (default `$PWD`): the same modifier
-resolves it with `WorktreePathMatcher` (longest worktree path that is an ancestor of the caller's, symlinks
-resolved) against `PanePool.activeIDs`. Like `argus add` it never spawns panes for a worktree that isn't
-already open (an alert says so instead), and it doesn't change the selection, so a background agent can't
-steal focus.
+`argus web <url>` (`argus://web`, skill `skills/argus-web`) shows an `http(s)` URL (or a `file:///` URL to an
+existing regular file, loaded with read access to its enclosing git checkout, else its own directory) as a
+tab of that shared column and shows it. `--workspace` is still accepted but ignored: there is no worktree
+check, and it doesn't change the selection, so a background agent can't steal focus.
 
 ### Page translation
 
@@ -443,7 +444,8 @@ is additive and all of it is real spend. Parsed records are cached per file by `
 | `Sources/GhosttyBridge/WorktreePane.swift` | ghostty surface lifecycle per pane |
 | `Sources/GhosttyBridge/TerminalViewState+URLOpen.swift` | Cmd+click terminal links → `TerminalLinkRouter` (in-app web view or browser) |
 | `Sources/GhosttyBridge/TerminalLinkRouter.swift` | Hook `App/` installs to claim clicked URLs; falls back to `NSWorkspace` |
-| `App/Views/WebPaneStore.swift` / `WebPaneView.swift` | Per-worktree in-app `WKWebView` state + the right-column UI |
+| `App/Views/WebPaneStore.swift` / `WebPaneView.swift` | Shared tabbed in-app `WKWebView` state (`WebPaneStore`) + the right-column UI |
+| `App/Views/WebTabBarView.swift` | Tab bar above the shared web column, one chip per open page |
 | `Packages/DiffReviewKit/Sources/DiffReviewKit/DiffReviewModel.swift` | Diff-review state owner + agent-run orchestration |
 | `Packages/DiffReviewKit/Sources/DiffReviewKit/Agent/AgentRunner.swift` | Spawns headless Claude/Codex CLI, streams stream-json |
 | `project.yml` | XcodeGen project definition — edit this, not the `.xcodeproj` |
