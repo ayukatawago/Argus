@@ -285,8 +285,9 @@ extension AppShellView {
     fileprivate var terminalDetail: some View {
         let config = configStore.config
         let path = agentTabs.worktreePath
+        // The web column is shared by every worktree, so translation always uses the global default agent.
         return DetailWithWebColumn(
-            store: WebPaneStore.shared, translateAgent: path.map(agent(forWorktreePath:)) ?? config.agent,
+            store: WebPaneStore.shared, translateAgent: config.agent,
             translation: config.webTranslation
         ) {
             if let path {
