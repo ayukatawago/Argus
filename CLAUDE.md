@@ -263,6 +263,13 @@ worktrees leaves the tabs, visibility and dragged width untouched; `DetailWithWe
 hosts the column beside the whole worktree content. Leader `b` (`toggleWebPane`) shows/hides it, the
 header's close button hides it but keeps the tabs, and closing the last tab hides it.
 
+Browser shortcuts: `ArgusWebView` (`App/Views/ArgusWebView.swift`, a `WKWebView` subclass) claims Cmd+`[`/`]`
+(back/forward), Cmd+Shift+R (hard reload), Cmd+F (find bar), Cmd+`+`/`-`/`0` (per-tab zoom), Cmd+W
+(close tab) and Cmd+T (new tab) in `performKeyEquivalent`, so they apply only while the web view has focus
+and Cmd+W/T still reach the window/terminal elsewhere. Cmd+R is the exception: a hidden button in the
+toolbar, so it also works from the address field (and reloads even while loading, when the visible button
+is Stop).
+
 `argus web <url>` (`argus://web`, skill `skills/argus-web`) shows an `http(s)` URL (or a `file:///` URL to an
 existing regular file, loaded with read access to its enclosing git checkout, else its own directory) as a
 tab of that shared column and shows it. `--workspace` is still accepted but ignored: there is no worktree
