@@ -6,7 +6,7 @@ import WebKit
 /// (back/forward/reload, address field) stays in sync with the page.
 @MainActor
 final class WebPaneNavigator: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
-    let webView: WKWebView
+    let webView: ArgusWebView
     @Published private(set) var url: URL?
     @Published private(set) var title = ""
     @Published private(set) var canGoBack = false
@@ -17,7 +17,7 @@ final class WebPaneNavigator: NSObject, ObservableObject, WKNavigationDelegate, 
 
     override init() {
         let configuration = WKWebViewConfiguration()
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView = ArgusWebView(frame: .zero, configuration: configuration)
         super.init()
         translator.install(on: configuration.userContentController)
         translator.webView = webView
@@ -41,6 +41,20 @@ final class WebPaneNavigator: NSObject, ObservableObject, WKNavigationDelegate, 
                 MainActor.assumeIsolated { self?.isLoading = view.isLoading }
             },
         ]
+    }
+
+    static let zoomSteps: [CGFloat] = [0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
+
+    /// Steps the page zoom one notch (`direction` > 0 in, < 0 out); 0 resets to 100%.
+    func zoom(_ direction: Int) {
+        let current = webView.pageZoom
+        if direction == 0 {
+            webView.pageZoom = 1
+        } else if direction > 0 {
+            webView.pageZoom = Self.zoomSteps.first { $0 > current + 0.001 } ?? current
+        } else {
+            webView.pageZoom = Self.zoomSteps.last { $0 < current - 0.001 } ?? current
+        }
     }
 
     /// A local file is loaded with read access to its repo (see `readAccessRoot`), so the page's

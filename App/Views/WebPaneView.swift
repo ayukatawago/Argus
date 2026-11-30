@@ -10,18 +10,26 @@ struct WebPaneView: View {
     var translateAgent: AgentSelection
     var translation: ArgusConfig.WebTranslation
     var onClose: () -> Void
+    var onNewTab: () -> Void
+    var onCloseTab: () -> Void
     @State private var address = ""
+    @State private var findVisible = false
+    @State private var findText = ""
+    @State private var findFailed = false
     @FocusState private var addressFocused: Bool
+    @FocusState private var findFocused: Bool
 
     init(
         navigator: WebPaneNavigator, translateAgent: AgentSelection, translation: ArgusConfig.WebTranslation,
-        onClose: @escaping () -> Void
+        onClose: @escaping () -> Void, onNewTab: @escaping () -> Void, onCloseTab: @escaping () -> Void
     ) {
         self.navigator = navigator
         _translator = ObservedObject(wrappedValue: navigator.translator)
         self.translateAgent = translateAgent
         self.translation = translation
         self.onClose = onClose
+        self.onNewTab = onNewTab
+        self.onCloseTab = onCloseTab
     }
 
     private static var barHeight: CGFloat { 32 }
@@ -51,17 +59,89 @@ struct WebPaneView: View {
                 }
                 button("xmark.circle", help: "Close web view", enabled: true, action: onClose)
             }
+            .background {
+                // Cmd+R always reloads (the toolbar button turns into Stop while loading).
+                Button("Reload") { navigator.webView.reload() }
+                    .keyboardShortcut("r", modifiers: .command)
+                    .opacity(0)
+                    .allowsHitTesting(false)
+            }
             .padding(.horizontal, 6)
             .frame(height: Self.barHeight)
             .background(Color(nsColor: .windowBackgroundColor))
             Divider()
+            if findVisible { findBar }
             WebViewRepresentable(webView: navigator.webView)
         }
-        .onAppear { address = navigator.url?.absoluteString ?? "" }
+        .onAppear {
+            address = navigator.url?.absoluteString ?? ""
+            if navigator.url == nil { addressFocused = true }
+            navigator.webView.onShortcut = { handle($0) }
+        }
+        .onDisappear { navigator.webView.onShortcut = nil }
         .onReceive(navigator.$url) { url in
             // Don't clobber what the user is typing.
             if !addressFocused { address = url?.absoluteString ?? "" }
         }
+    }
+
+    private func handle(_ shortcut: WebShortcut) -> Bool {
+        switch shortcut {
+        case .back: navigator.webView.goBack()
+        case .forward: navigator.webView.goForward()
+        case .hardReload: navigator.webView.reloadFromOrigin()
+        case .find: showFind()
+        case .zoomIn: navigator.zoom(1)
+        case .zoomOut: navigator.zoom(-1)
+        case .zoomReset: navigator.zoom(0)
+        case .closeTab: onCloseTab()
+        case .newTab: onNewTab()
+        }
+        return true
+    }
+
+    private func showFind() {
+        findVisible = true
+        findFocused = true
+    }
+
+    private func hideFind() {
+        findVisible = false
+        findFailed = false
+        navigator.webView.find("", configuration: WKFindConfiguration()) { _ in }
+        navigator.webView.window?.makeFirstResponder(navigator.webView)
+    }
+
+    private func find(backwards: Bool) {
+        guard !findText.isEmpty else { return }
+        let configuration = WKFindConfiguration()
+        configuration.backwards = backwards
+        configuration.wraps = true
+        configuration.caseSensitive = false
+        navigator.webView.find(findText, configuration: configuration) { result in
+            findFailed = !result.matchFound
+        }
+    }
+
+    private var findBar: some View {
+        HStack(spacing: 4) {
+            TextField("Find in page", text: $findText)
+                .textFieldStyle(.roundedBorder)
+                .foregroundStyle(findFailed ? Color.red : Color.primary)
+                .focused($findFocused)
+                .onSubmit { find(backwards: false) }
+                .onExitCommand(perform: hideFind)
+                .onChange(of: findText) { _, _ in
+                    findFailed = false
+                    find(backwards: false)
+                }
+            button("chevron.up", help: "Previous match", enabled: !findText.isEmpty) { find(backwards: true) }
+            button("chevron.down", help: "Next match", enabled: !findText.isEmpty) { find(backwards: false) }
+            button("xmark", help: "Close find", enabled: true, action: hideFind)
+        }
+        .padding(.horizontal, 6)
+        .frame(height: Self.barHeight)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     @ViewBuilder
@@ -109,7 +189,7 @@ struct WebColumnView: View {
             if let tabID = store.activeTabID, let navigator = store.activeNavigator {
                 WebPaneView(
                     navigator: navigator, translateAgent: translateAgent, translation: translation,
-                    onClose: store.hide
+                    onClose: store.hide, onNewTab: store.newTab, onCloseTab: { store.closeTab(tabID) }
                 )
                 .id(tabID)
             } else {
