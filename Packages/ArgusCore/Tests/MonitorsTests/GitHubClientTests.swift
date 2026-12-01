@@ -183,6 +183,8 @@ struct GitHubClientTests {
         #expect(StubURLProtocol.requests.isEmpty)
     }
 
+    private static let detailBody = #"{"base":{"ref":"main"},"head":{"sha":"abc"},"comments":2,"review_comments":3}"#
+
     @Test("enrichment reads the base branch and the approving reviewers")
     func enrichment() async throws {
         let reviews = """
@@ -192,13 +194,13 @@ struct GitHubClientTests {
         let client = client { request in
             let path = request.url?.path ?? ""
             if path.hasSuffix("/reviews") { return (200, reviews) }
-            if path.hasSuffix("/pulls/7") { return (200, #"{"base":{"ref":"main"}}"#) }
+            if path.hasSuffix("/pulls/7") { return (200, Self.detailBody) }
             if path.hasSuffix("/search/issues") { return (200, Self.searchBody) }
             return (404, "")
         }
         let pullRequest = try #require(try await client.searchPullRequests(query: "x").first)
         let result = await client.enrichment(for: pullRequest)
-        #expect(result == PREnrichment(baseBranch: "main", approvedBy: ["alice"]))
+        #expect(result == PREnrichment(baseBranch: "main", approvedBy: ["alice"], activitySignature: "v1:abc|2|3|2"))
         #expect(StubURLProtocol.requests.contains { $0.url?.path == "/repos/o/r/pulls/7/reviews" })
     }
 

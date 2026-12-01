@@ -41,23 +41,28 @@ struct PRHiddenListTests {
         #expect(!second)
     }
 
-    @Test("reconcile un-hides a PR whose updated_at changed and keeps unchanged ones hidden")
-    func reconcileUnhidesUpdatedPR() {
-        var list = PRHiddenList(entries: [1: "a", 2: "b"])
-        let changed = list.reconcile(current: [1: "a2", 2: "b"])
+    @Test("reconcile un-hides a PR whose activity signature changed and keeps unchanged ones hidden")
+    func reconcileUnhidesChangedPR() {
+        var list = PRHiddenList(entries: [1: "v1:a|0|0|0", 2: "v1:b|0|0|0"])
+        let changed = list.reconcile(current: [1: "v1:a|1|0|0", 2: "v1:b|0|0|0"])
         #expect(changed)
         #expect(list.ids == [2])
     }
 
-    @Test("reconcile adopts the current updated_at for a nil baseline and keeps it hidden")
-    func reconcileAdoptsNilBaseline() {
-        var list = PRHiddenList(entries: [1: nil])
-        let adopted = list.reconcile(current: [1: "a"])
+    @Test("reconcile adopts the signature for a nil or legacy baseline and keeps it hidden")
+    func reconcileAdoptsBaseline() {
+        var list = PRHiddenList(entries: [1: nil, 2: "2026-01-01T00:00:00Z"])
+        let adopted = list.reconcile(current: [1: "v1:a|0|0|0", 2: "v1:b|0|0|0"])
         #expect(adopted)
-        #expect(list.entries == [1: "a"])
-        let changedAgain = list.reconcile(current: [1: "b"])
-        #expect(changedAgain)
-        #expect(list.ids.isEmpty)
+        #expect(list.entries == [1: "v1:a|0|0|0", 2: "v1:b|0|0|0"])
+    }
+
+    @Test("reconcile ignores a missing current signature")
+    func reconcileIgnoresNilSignature() {
+        var list = PRHiddenList(entries: [1: "v1:a|0|0|0"])
+        let changed = list.reconcile(current: [1: nil])
+        #expect(!changed)
+        #expect(list.ids == [1])
     }
 
     @Test("split partitions in order, hidden ids landing in the hidden list")
