@@ -86,3 +86,13 @@ argus capture screenshot --output ~/Desktop/argus.png
 # Record 10 seconds of Argus's window
 argus capture video --duration 10 --output ~/Desktop/argus-demo.mov
 ```
+
+## Running inside Codex's sandbox
+
+`argus` hands off to the app with `open argus://...`, which needs Launch Services.
+In Codex's `workspace-write` sandbox this fails with `kLSExecutableIncorrectFormat:
+No compatible executable was found`, even though the install is fine. If you see
+that error, rerun the `argus ...` command outside the sandbox (request escalation).
+Invoke `argus` directly, not wrapped in `/bin/zsh -lc`, so an approval rule such as
+`prefix_rule(pattern=["argus", "<subcommand>"], decision="allow")` in
+`~/.codex/rules/default.rules` can match it. Claude Code is not affected.

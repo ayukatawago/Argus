@@ -64,3 +64,13 @@ argus diff . --from main
 # Review a specific branch against a specific base, in another checkout
 argus diff ~/code/some-project --from origin/main --to feature/my-branch
 ```
+
+## Running inside Codex's sandbox
+
+`argus` hands off to the app with `open argus://...`, which needs Launch Services.
+In Codex's `workspace-write` sandbox this fails with `kLSExecutableIncorrectFormat:
+No compatible executable was found`, even though the install is fine. If you see
+that error, rerun the `argus ...` command outside the sandbox (request escalation).
+Invoke `argus` directly, not wrapped in `/bin/zsh -lc`, so an approval rule such as
+`prefix_rule(pattern=["argus", "<subcommand>"], decision="allow")` in
+`~/.codex/rules/default.rules` can match it. Claude Code is not affected.
