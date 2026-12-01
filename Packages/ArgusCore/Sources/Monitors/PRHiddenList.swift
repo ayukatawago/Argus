@@ -2,11 +2,11 @@ import Foundation
 
 /// The PRs the user has snoozed from the sidebar's PR monitor. Hiding is a UI preference, not an
 /// approval/categorization concern, so it's kept separate from `PRCategorizer`'s buckets and
-/// applied on top of them via `split`. A hidden PR remembers its `updated_at` at hide time and
-/// reappears once `reconcile` sees that change (new commits, comments, reviews, ...).
+/// applied on top of them via `split`. A hidden PR remembers its activity signature at hide time and
+/// reappears once `reconcile` sees its activity signature change (new commits, comments, reviews).
 public struct PRHiddenList: Equatable, Sendable {
-    /// PR id → `updated_at` when hidden; `nil` means no baseline is known yet (a legacy file, or a
-    /// PR hidden before `updatedAt` was decoded) and is filled in by the next `reconcile`.
+    /// PR id → activity signature when hidden; `nil` or a legacy `updated_at` value means no
+    /// baseline is known yet and is filled in by the next `reconcile`.
     public private(set) var entries: [Int: String?]
 
     public var ids: Set<Int> { Set(entries.keys) }
@@ -32,10 +32,12 @@ public struct PRHiddenList: Equatable, Sendable {
         return entries.count != before
     }
 
-    /// Reconciles against a successful fetch's `current` id → `updated_at`. Drops any hidden id no
-    /// longer present (merged/closed, or the user was unassigned) so the set can't grow forever,
-    /// and any whose `updated_at` changed since it was hidden (the PR got activity, so it should
-    /// reappear). A `nil` baseline adopts the current value. Returns whether anything changed.
+    /// Reconciles against a successful fetch's `current` id → activity signature. Drops any hidden
+    /// id no longer present (merged/closed, or the user was unassigned) so the set can't grow
+    /// forever, and any whose signature changed since it was hidden (new commits/comments/reviews,
+    /// so it should reappear). A missing baseline, or a legacy non-signature one (`updated_at`),
+    /// adopts the current signature instead; a `nil` current (detail requests failed) changes
+    /// nothing. Returns whether anything changed.
     @discardableResult
     public mutating func reconcile(current: [Int: String?]) -> Bool {
         let before = entries
@@ -44,15 +46,11 @@ public struct PRHiddenList: Equatable, Sendable {
                 entries.removeValue(forKey: id)
                 continue
             }
-            switch (snapshot, currentValue) {
-            case (.some(let old), .some(let new)) where old != new:
-                entries.removeValue(forKey: id)
-
-            case (.none, .some):
-                entries[id] = .some(currentValue)
-
-            default:
-                break
+            guard let new = currentValue, PRActivitySignature.isSignature(new) else { continue }
+            if let old = snapshot, PRActivitySignature.isSignature(old) {
+                if old != new { entries.removeValue(forKey: id) }
+            } else {
+                entries[id] = .some(new)
             }
         }
         return entries != before

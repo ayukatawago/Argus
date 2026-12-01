@@ -11,8 +11,10 @@ public struct GitHubPR: Decodable, Identifiable, Sendable {
     public let draft: Bool
     public let authorLogin: String
     public let labelNames: [String]
-    /// Raw ISO-8601 `updated_at`; only ever compared for equality (see `PRHiddenList.reconcile`).
     public let updatedAt: String?
+    /// Fingerprint of the changes worth un-hiding a PR for (see `PRActivitySignature`); filled in
+    /// by `GitHubClient.enrichment`, `nil` when the detail requests failed.
+    public var activitySignature: String?
     public var baseBranch: String?
     public var approvedBy: [String] = []
     public var approvedByMe: Bool = false
@@ -57,10 +59,12 @@ extension GitHubPR: ApprovalTrackable {}
 public struct PREnrichment: Sendable, Equatable {
     public var baseBranch: String?
     public var approvedBy: [String] = []
+    public var activitySignature: String?
 
-    public init(baseBranch: String? = nil, approvedBy: [String] = []) {
+    public init(baseBranch: String? = nil, approvedBy: [String] = [], activitySignature: String? = nil) {
         self.baseBranch = baseBranch
         self.approvedBy = approvedBy
+        self.activitySignature = activitySignature
     }
 }
 

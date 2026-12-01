@@ -21,14 +21,6 @@ public struct GitHubClient: Sendable {
         let login: String
     }
 
-    private struct PRBase: Decodable {
-        let ref: String
-    }
-
-    private struct PRDetail: Decodable {
-        let base: PRBase
-    }
-
     public let apiBaseURL: String
     public let token: String
     private let session: URLSession
@@ -78,11 +70,18 @@ public struct GitHubClient: Sendable {
         guard let repoPath = Self.repoPath(from: pullRequest.repositoryURL) else { return PREnrichment() }
         let base = "/repos/\(repoPath)/pulls/\(pullRequest.number)"
         let detail: PRDetail? = try? await fetch(try endpoint(base))
-        let reviews: [Review] =
-            (try? await fetch(try endpoint(base + "/reviews", query: [("per_page", "100")]))) ?? []
+        let fetchedReviews: [Review]? = try? await fetch(try endpoint(base + "/reviews", query: [("per_page", "100")]))
+        let reviews = fetchedReviews ?? []
+        let signature: String? = {
+            guard let detail, let head = detail.head, let fetchedReviews else { return nil }
+            return PRActivitySignature.make(
+                headSHA: head.sha, comments: detail.comments ?? 0,
+                reviewComments: detail.reviewComments ?? 0, reviews: fetchedReviews.count)
+        }()
         return PREnrichment(
             baseBranch: detail?.base.ref,
-            approvedBy: Self.approvedLogins(from: reviews)
+            approvedBy: Self.approvedLogins(from: reviews),
+            activitySignature: signature
         )
     }
 
@@ -251,6 +250,26 @@ private struct LossyPR: Decodable {
 
 private struct Reviewer: Decodable {
     let login: String
+}
+
+private struct PRBase: Decodable {
+    let ref: String
+}
+
+private struct PRHead: Decodable {
+    let sha: String
+}
+
+private struct PRDetail: Decodable {
+    let base: PRBase
+    let head: PRHead?
+    let comments: Int?
+    let reviewComments: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case base, head, comments
+        case reviewComments = "review_comments"
+    }
 }
 
 private struct Review: Decodable {
