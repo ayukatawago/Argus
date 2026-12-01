@@ -26,6 +26,8 @@ final class PRMonitorStore: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var lastError: String?
     @Published private(set) var highlightedPRIDs: Set<Int> = []
+    /// User-chosen row tints by PR id; a PR with no entry keeps the default look.
+    @Published private(set) var backgroundColors = PRBackgroundColorFile.load(from: PRMonitorStore.backgroundColorsURL)
 
     private var pollTask: Task<Void, Never>?
     /// The login resolved for `resolvedCredentials`; re-resolved when the token or API base changes,
@@ -74,6 +76,12 @@ final class PRMonitorStore: ObservableObject {
         guard hidden.hide(pullRequest.id, updatedAt: pullRequest.activitySignature) else { return }
         PRHiddenFile.save(hidden.entries, to: Self.hiddenPRsURL)
         applySections()
+    }
+
+    /// Sets (or, with `nil`, clears) a PR's row tint.
+    func setBackgroundColor(_ color: PRBackgroundColor?, for pullRequest: GitHubPR) {
+        backgroundColors[pullRequest.id] = color
+        PRBackgroundColorFile.save(backgroundColors, to: Self.backgroundColorsURL)
     }
 
     /// Reveals every given id (a section's "reveal all hidden" button).
@@ -150,6 +158,11 @@ final class PRMonitorStore: ObservableObject {
         if hidden.reconcile(current: current) {
             PRHiddenFile.save(hidden.entries, to: Self.hiddenPRsURL)
         }
+        let pruned = PRBackgroundColorFile.pruned(backgroundColors, keeping: Set(current.keys))
+        if pruned.count != backgroundColors.count {
+            backgroundColors = pruned
+            PRBackgroundColorFile.save(pruned, to: Self.backgroundColorsURL)
+        }
         applySections()
     }
 
@@ -179,6 +192,10 @@ final class PRMonitorStore: ObservableObject {
             }
             return result
         }
+    }
+
+    private nonisolated static var backgroundColorsURL: URL {
+        hiddenPRsURL.deletingLastPathComponent().appendingPathComponent("pr-colors.json")
     }
 
     private nonisolated static var hiddenPRsURL: URL {

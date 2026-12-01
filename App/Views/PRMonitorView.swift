@@ -65,8 +65,10 @@ struct PRMonitorView: View {
                         pr: pullRequest,
                         showAuthor: showAuthor,
                         isHighlighted: store.highlightedPRIDs.contains(pullRequest.id),
+                        backgroundColor: store.backgroundColors[pullRequest.id],
                         onOpen: { store.dismissHighlight(prID: pullRequest.id) },
-                        onHide: { store.hide(pullRequest) }
+                        onHide: { store.hide(pullRequest) },
+                        onSetColor: { store.setBackgroundColor($0, for: pullRequest) }
                     )
                     .padding(.horizontal, 8)
                     .padding(.vertical, 1)
@@ -158,8 +160,10 @@ struct PRMonitorView: View {
                             pr: pullRequest,
                             showAuthor: false,
                             isHighlighted: false,
+                            backgroundColor: store.backgroundColors[pullRequest.id],
                             onOpen: {},
-                            onHide: { store.hide(pullRequest) }
+                            onHide: { store.hide(pullRequest) },
+                            onSetColor: { store.setBackgroundColor($0, for: pullRequest) }
                         )
                         .padding(.horizontal, 8)
                         .padding(.vertical, 1)
@@ -217,8 +221,10 @@ private struct PRRow: View {
     let pr: GitHubPR  // swiftlint:disable:this identifier_name
     let showAuthor: Bool
     let isHighlighted: Bool
+    let backgroundColor: PRBackgroundColor?
     let onOpen: () -> Void
     let onHide: () -> Void
+    let onSetColor: (PRBackgroundColor?) -> Void
     @State private var isHovered = false
 
     var body: some View {
@@ -282,7 +288,7 @@ private struct PRRow: View {
         .padding(.vertical, 4)
         .background(
             RoundedRectangle(cornerRadius: 6)
-                .fill(isHovered ? Color.accentColor.opacity(0.1) : Color.clear)
+                .fill(rowFill)
         )
         .contentShape(Rectangle())
         .onTapGesture {
@@ -296,5 +302,69 @@ private struct PRRow: View {
         )
         .opacity(pr.approvedByMe || pr.draft ? 0.45 : 1.0)
         .help("\(pr.title) — \(pr.repoName) #\(pr.number)")
+        .contextMenu {
+            ControlGroup {
+                Button {
+                    onSetColor(nil)
+                } label: {
+                    Image(nsImage: PRColorDot.image(nil, selected: backgroundColor == nil))
+                }
+                ForEach(PRBackgroundColor.allCases, id: \.self) { color in
+                    Button {
+                        onSetColor(color)
+                    } label: {
+                        Image(nsImage: PRColorDot.image(color.nsColor, selected: backgroundColor == color))
+                    }
+                }
+            }
+            .controlGroupStyle(.palette)
+            Button("Hide until updated", action: onHide)
+        }
+    }
+
+    private var rowFill: Color {
+        if let tint = backgroundColor?.swiftUIColor {
+            return tint.opacity(isHovered ? 0.35 : 0.22)
+        }
+        return isHovered ? Color.accentColor.opacity(0.1) : Color.clear
+    }
+}
+
+private extension PRBackgroundColor {
+    var nsColor: NSColor {
+        switch self {
+        case .red: .systemRed
+        case .orange: .systemOrange
+        case .yellow: .systemYellow
+        case .green: .systemGreen
+        case .blue: .systemBlue
+        case .purple: .systemPurple
+        case .pink: .systemPink
+        }
+    }
+
+    var swiftUIColor: Color { Color(nsColor: nsColor) }
+}
+
+/// Non-template dot images for the context menu: filled for a color, hollow for "default". The dot
+/// fills its whole image (no transparent margin) so the only gap between dots is the menu's own
+/// padding; the current choice is shown at full strength and the others faded.
+private enum PRColorDot {
+    static func image(_ color: NSColor?, selected: Bool) -> NSImage {
+        let alpha: CGFloat = selected ? 1 : 0.4
+        let image = NSImage(size: NSSize(width: 13, height: 13), flipped: false) { rect in
+            let dot = NSBezierPath(ovalIn: rect.insetBy(dx: 0.8, dy: 0.8))
+            if let color {
+                color.withAlphaComponent(alpha).setFill()
+                dot.fill()
+            } else {
+                NSColor.secondaryLabelColor.withAlphaComponent(alpha).setStroke()
+                dot.lineWidth = selected ? 1.6 : 1.2
+                dot.stroke()
+            }
+            return true
+        }
+        image.isTemplate = false
+        return image
     }
 }
