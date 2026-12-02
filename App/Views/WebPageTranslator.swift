@@ -37,6 +37,35 @@ final class WebPageTranslator: ObservableObject {
     /// Registers the page's DOM-change notifications on a web view's content controller.
     func install(on controller: WKUserContentController) {
         controller.add(DOMChangeHandler(translator: self), name: Self.messageName)
+        // Child frames (iframes) can't be reached from the main frame's script, so each announces
+        // itself and gets its own script run, addressed through its `WKFrameInfo`.
+        let announce = """
+            if (window !== window.top) {
+              window.__argusFrameToken = window.__argusFrameToken || String(Math.random()).slice(2);
+              window.webkit.messageHandlers.\(Self.messageName).postMessage(window.__argusFrameToken);
+            }
+            """
+        controller.addUserScript(
+            WKUserScript(source: announce, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+    }
+
+    /// A child frame that announced itself: `index` namespaces its segment ids (the main frame is 0).
+    private struct ChildFrame {
+        let index: Int
+        var info: WKFrameInfo
+    }
+    private var frames: [String: ChildFrame] = [:]
+    private var nextFrameIndex = 1
+    private static let idStride = 1_000_000
+
+    fileprivate func frameAnnounced(token: String, info: WKFrameInfo) {
+        if let existing = frames[token] {
+            frames[token] = ChildFrame(index: existing.index, info: info)
+        } else {
+            frames[token] = ChildFrame(index: nextFrameIndex, info: info)
+            nextFrameIndex += 1
+        }
+        domDidChange()
     }
 
     func start(_ settings: Settings) {
@@ -71,7 +100,14 @@ final class WebPageTranslator: ObservableObject {
         state = .off
         settings = nil
         rescanPending = false
-        Task { _ = try? await webView?.evaluateJavaScript(Self.script + ";__argusTranslate.clear()") }
+        let infos = frames.values.map(\.info)
+        Task {
+            _ = try? await webView?.evaluateJavaScript(Self.script + ";__argusTranslate.clear()")
+            for info in infos {
+                _ = try? await webView?.evaluateJavaScript(
+                    Self.script + ";__argusTranslate.clear()", in: info, contentWorld: .page)
+            }
+        }
     }
 
     /// Cancels in-flight runs without touching the page (the web view is going away).
@@ -89,8 +125,14 @@ final class WebPageTranslator: ObservableObject {
     private final class DOMChangeHandler: NSObject, WKScriptMessageHandler {
         weak var translator: WebPageTranslator?
         init(translator: WebPageTranslator) { self.translator = translator }
-        func userContentController(_: WKUserContentController, didReceive _: WKScriptMessage) {
-            MainActor.assumeIsolated { translator?.domDidChange() }
+        func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+            MainActor.assumeIsolated {
+                if let token = message.body as? String, !message.frameInfo.isMainFrame {
+                    translator?.frameAnnounced(token: token, info: message.frameInfo)
+                } else {
+                    translator?.domDidChange()
+                }
+            }
         }
     }
 
@@ -177,20 +219,69 @@ final class WebPageTranslator: ObservableObject {
 
     private func collect(from webView: WKWebView) async -> [TranslationSegment] {
         let call = ";__argusTranslate.observe();__argusTranslate.collect()"
-        let result = try? await webView.evaluateJavaScript(Self.script + call)
-        guard let json = result as? String, let data = json.data(using: .utf8) else { return [] }
-        return (try? JSONDecoder().decode([TranslationSegment].self, from: data)) ?? []
+        var all = await collectFrame(webView, frame: nil, index: 0, call: call)
+        for (token, child) in frames {
+            let info = child.info
+            guard
+                let segments = await collectFrame(webView, frame: info, index: child.index, call: call, optional: true)
+            else {
+                frames[token] = nil  // the frame is gone
+                continue
+            }
+            all += segments
+        }
+        return all
+    }
+
+    private func collectFrame(
+        _ webView: WKWebView, frame: WKFrameInfo?, index: Int, call: String
+    ) async -> [TranslationSegment] {
+        await collectFrame(webView, frame: frame, index: index, call: call, optional: false) ?? []
+    }
+
+    /// `nil` only when `optional` and the frame can no longer run script.
+    private func collectFrame(
+        _ webView: WKWebView, frame: WKFrameInfo?, index: Int, call: String, optional: Bool
+    ) async -> [TranslationSegment]? {
+        let result: Any?
+        do {
+            result = try await evaluate(Self.script + call, in: frame, of: webView)
+        } catch {
+            return optional ? nil : []
+        }
+        guard let json = result as? String, let data = json.data(using: .utf8),
+            let decoded = try? JSONDecoder().decode([TranslationSegment].self, from: data)
+        else { return [] }
+        return decoded.map { TranslationSegment(id: $0.id + index * Self.idStride, text: $0.text) }
+    }
+
+    private func evaluate(_ source: String, in frame: WKFrameInfo?, of webView: WKWebView) async throws -> Any? {
+        if let frame {
+            return try await webView.evaluateJavaScript(source, in: frame, contentWorld: .page)
+        }
+        return try await webView.evaluateJavaScript(source)
     }
 
     private func insert(_ translations: [Int: String], into webView: WKWebView) async {
         guard !translations.isEmpty else { return }
-        let object = Dictionary(uniqueKeysWithValues: translations.map { (String($0.key), $0.value) })
-        guard let data = try? JSONSerialization.data(withJSONObject: object),
-            let json = String(data: data, encoding: .utf8)
-        else { return }
-        _ = try? await webView.evaluateJavaScript("\(Self.script);__argusTranslate.insertAll(\(json))")
+        var byFrame: [Int: [String: String]] = [:]
+        for (id, text) in translations {
+            byFrame[id / Self.idStride, default: [:]][String(id % Self.idStride)] = text
+        }
+        for (index, object) in byFrame {
+            guard let data = try? JSONSerialization.data(withJSONObject: object),
+                let json = String(data: data, encoding: .utf8)
+            else { continue }
+            let source = "\(Self.script);__argusTranslate.insertAll(\(json))"
+            let frame = index == 0 ? nil : frames.values.first { $0.index == index }?.info
+            if index != 0 && frame == nil { continue }
+            _ = try? await evaluate(source, in: frame, of: webView)
+        }
     }
 
+}
+
+extension WebPageTranslator {
     /// Idempotent: safe to evaluate before every call.
     static let script = """
         (function () {
