@@ -28,73 +28,48 @@ struct PaneLayoutResolverTests {
         #expect(Set(roles) == Set([.shell, .claude, .codex]))
     }
 
-    // MARK: - visibleAgentRoles
+    // MARK: - activeAgentRole
 
-    @Test("full mode shows only the active agent")
-    func visibleAgentRolesFull() {
+    @Test("the visible agent pane is always the active tab")
+    func activeAgentRoleFollowsActiveTab() {
         var tabs = AgentTabs(defaultAgent: .claude)
         tabs.open(.codex)
         tabs.activate(.claude)
-        #expect(PaneLayoutResolver.visibleAgentRoles(tabs: tabs, mode: .full) == [.claude])
+        #expect(PaneLayoutResolver.activeAgentRole(tabs: tabs) == .claude)
         tabs.activate(.codex)
-        #expect(PaneLayoutResolver.visibleAgentRoles(tabs: tabs, mode: .full) == [.codex])
-    }
-
-    @Test("split mode with both tabs open shows both, Claude first")
-    func visibleAgentRolesSplitBothOpen() {
-        var tabs = AgentTabs(defaultAgent: .codex)
-        tabs.open(.claude)
-        #expect(PaneLayoutResolver.visibleAgentRoles(tabs: tabs, mode: .split) == [.claude, .codex])
-    }
-
-    @Test("split mode with only one tab open degenerates to full")
-    func visibleAgentRolesSplitDegeneratesWithOneTab() {
-        let tabs = AgentTabs(defaultAgent: .claude)
-        #expect(PaneLayoutResolver.visibleAgentRoles(tabs: tabs, mode: .split) == [.claude])
+        #expect(PaneLayoutResolver.activeAgentRole(tabs: tabs) == .codex)
     }
 
     // MARK: - orderedRoles
 
-    @Test("terminalAgent orders shell then the visible agent(s)")
+    @Test("terminalAgent orders shell then the active agent")
     func orderedRolesTerminalAgent() {
-        let claudeOnly = AgentTabs(defaultAgent: .claude)
-        let claudeOrdered = PaneLayoutResolver.orderedRoles(layout: .terminalAgent, tabs: claudeOnly, mode: .full)
-        #expect(claudeOrdered == [.shell, .claude])
-
         var both = AgentTabs(defaultAgent: .claude)
         both.open(.codex)
-        #expect(
-            PaneLayoutResolver.orderedRoles(layout: .terminalAgent, tabs: both, mode: .split)
-                == [.shell, .claude, .codex])
+        #expect(PaneLayoutResolver.orderedRoles(layout: .terminalAgent, tabs: both) == [.shell, .codex])
+        both.activate(.claude)
+        #expect(PaneLayoutResolver.orderedRoles(layout: .terminalAgent, tabs: both) == [.shell, .claude])
     }
 
-    @Test("agentsOverTerminal orders the visible agent(s) then shell")
+    @Test("agentsOverTerminal orders the active agent then shell")
     func orderedRolesAgentsOverTerminal() {
         let codexOnly = AgentTabs(defaultAgent: .codex)
-        #expect(
-            PaneLayoutResolver.orderedRoles(layout: .agentsOverTerminal, tabs: codexOnly, mode: .full)
-                == [.codex, .shell])
-
-        var both = AgentTabs(defaultAgent: .codex)
-        both.open(.claude)
-        #expect(
-            PaneLayoutResolver.orderedRoles(layout: .agentsOverTerminal, tabs: both, mode: .split)
-                == [.claude, .codex, .shell])
+        #expect(PaneLayoutResolver.orderedRoles(layout: .agentsOverTerminal, tabs: codexOnly) == [.codex, .shell])
     }
 
     // MARK: - Invariant
 
     @Test(
-        "every visible/ordered role is always a required (registered) role",
-        arguments: [WindowLayout.terminalAgent, .agentsOverTerminal], [AgentPaneMode.full, .split]
+        "every ordered role is always a required (registered) role",
+        arguments: [WindowLayout.terminalAgent, .agentsOverTerminal]
     )
-    func orderedRolesAreAlwaysRequired(layout: WindowLayout, mode: AgentPaneMode) {
+    func orderedRolesAreAlwaysRequired(layout: WindowLayout) {
         for defaultAgent in AgentSelection.allCases {
             for openBoth in [false, true] {
                 var tabs = AgentTabs(defaultAgent: defaultAgent)
                 if openBoth { tabs.open(defaultAgent == .claude ? .codex : .claude) }
                 let required = Set(PaneLayoutResolver.requiredRoles(tabs: tabs))
-                let ordered = Set(PaneLayoutResolver.orderedRoles(layout: layout, tabs: tabs, mode: mode))
+                let ordered = Set(PaneLayoutResolver.orderedRoles(layout: layout, tabs: tabs))
                 #expect(ordered.isSubset(of: required))
             }
         }

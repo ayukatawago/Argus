@@ -90,11 +90,10 @@ struct ArgusConfigTests {
         #expect(decoded.layout == .terminalAgent)
     }
 
-    @Test("agentPaneMode defaults to full and decodes split, falling back to full on garbage")
-    func agentPaneModeDecoding() throws {
-        #expect(try decode("{}").agentPaneMode == .full)
-        #expect(try decode(#"{"agentPaneMode": "split"}"#).agentPaneMode == .split)
-        #expect(try decode(#"{"agentPaneMode": "nonsense"}"#).agentPaneMode == .full)
+    @Test("a stale agentPaneMode key from an older config is ignored")
+    func staleAgentPaneModeIgnored() throws {
+        let decoded = try decode(#"{"agentPaneMode": "split", "layout": "agentsOverTerminal"}"#)
+        #expect(decoded.layout == .agentsOverTerminal)
     }
 
     // MARK: - agentDisplayPatterns
