@@ -227,9 +227,9 @@ The one remaining hook script lives at `~/Library/Application Support/argus/hook
 
 ## Window layout & pane pool
 
-`WindowLayout` (`Packages/ArgusCore/Sources/ArgusConfigKit/ArgusConfig.swift`, config key `layout`) selects one of two per-app layouts, rendered by `App/Views/WorktreeContentView.swift`: `terminalAgent` (terminal | agent view) and `agentsOverTerminal` (agent view / full-width terminal below, 70/30 split via `RatioVSplitView`). There is no "show both agents" layout or side-by-side mode: the agent view renders only the active tab.
+`WindowLayout` (`Packages/ArgusCore/Sources/ArgusConfigKit/ArgusConfig.swift`, config key `layout`) selects one of two per-app layouts, rendered by `App/Views/WorktreeContentView.swift`: `terminalAgent` (terminal | agent view) and `agentsOverTerminal` (agent view / full-width terminal below, 70/30 split via `RatioVSplitView`). There is no longer a "show both agents" layout — that is now the agent view's own display mode (see below), available in both layouts.
 
-The agent view (`App/Views/AgentPaneView.swift`) is a single pane holding up to two **agent tabs** — Claude and Codex — with its own tab bar (`App/Views/AgentTabBarView.swift`). Only the default agent has a tab when a worktree is first selected; the other opens on demand (`+` chip, or leader `t` while the agent pane has focus). That default is `config.agent` unless the worktree's repo has a per-project override — set from the sidebar repo header's context menu, persisted in `ArgusConfig.projectAgents` (keyed by repo `mainPath`) and resolved via `ArgusConfig.agent(forProjectPath:)` — in which case the override wins; switching a project's override has no effect on a worktree already seeded, same as changing `config.agent` itself. `AgentTabsStore` (`App/Views/AgentTabsStore.swift`) owns each worktree's open/active tabs (`ArgusConfigKit.AgentTabs`) ; the agent view renders only the active tab (there is no side-by-side mode). Unlike the terminal tab bar below, agent tabs are **not** a tmux mirror — `AgentTabsStore` is the source of truth, and `PanePool` role registration is its projection.
+The agent view (`App/Views/AgentPaneView.swift`) is a single pane holding up to two **agent tabs** — Claude and Codex — with its own tab bar (`App/Views/AgentTabBarView.swift`). Only the default agent has a tab when a worktree is first selected; the other opens on demand (`+` chip, or leader `t` while the agent pane has focus). That default is `config.agent` unless the worktree's repo has a per-project override — set from the sidebar repo header's context menu, persisted in `ArgusConfig.projectAgents` (keyed by repo `mainPath`) and resolved via `ArgusConfig.agent(forProjectPath:)` — in which case the override wins; switching a project's override has no effect on a worktree already seeded, same as changing `config.agent` itself. `AgentTabsStore` (`App/Views/AgentTabsStore.swift`) owns each worktree's open/active tabs (`ArgusConfigKit.AgentTabs`); the agent view renders only the active tab (there is no side-by-side mode). Unlike the terminal tab bar below, agent tabs are **not** a tmux mirror — `AgentTabsStore` is the source of truth, and `PanePool` role registration is its projection.
 
 `App/Views/PanePool.swift` owns all three `TerminalHost`s (shell/claude/codex). `PaneLayoutResolver.requiredRoles(tabs:)` (`Packages/ArgusCore/Sources/ArgusConfigKit/PaneLayoutResolver.swift`) returns every role a worktree's *open* agent tabs need, visible or not — a hidden tab keeps its agent running, like a background tmux window — so the Codex session is never spun up until its tab is opened. `PaneLayoutResolver.visibleAgentRoles(tabs:mode:)` is what the agent view actually renders. There is no more "primary agent role" concept: leader `a` (`reloadAgentPane`) targets whichever tab is **active**. Closing an agent tab (`AgentTabsStore.closeTab`) kills that agent's tmux session outright — like the terminal tab bar's `kill-window` — so reopening it starts a fresh `claude --continue` / `codex resume` rather than re-attaching; relaunching Argus, by contrast, re-attaches a still-running session because `tmux new-session -A` ignores the launch command on an existing session.
 
@@ -246,6 +246,21 @@ on them.
 The shell pane's tmux session (`WorktreePane`'s `.shell` role) runs with `status off`, so its windows are otherwise invisible; `App/Views/TerminalTabBarView.swift` renders them as a tab bar above the shell `TerminalHostView` in every layout, sourced from `App/Views/TerminalTabsStore.swift`. One tmux window = one tab, nothing more — the store is a control surface and mirror over tmux (`list-windows`/`select-window`/`new-window`/`kill-window`), never a second source of truth, so a window opened from inside tmux (`ctrl-b ctrl-b c`) appears on the next poll same as one Argus creates. Tab labels are the current directory's folder name (`TmuxWindow.label` in `Packages/ArgusCore/Sources/Monitors/TmuxWindowParser.swift`, derived from `#{pane_current_path}`), not a process name, and are not renameable. A new tab replays the same `EnvExportPreamble` + `LoginShell` command tab 0 uses so its environment matches.
 
 Leader `t`/`]`/`[`/`x` are **context-sensitive on the focused pane** (`App/Views/AppShellView+TabBindings.swift`): on the shell pane they create/next/prev/close a tmux window as above; on the agent pane they open the other agent's tab, cycle between open tabs, and close the active tab (refused on the last one) instead.
+## Custom agents
+
+Besides Claude Code and Codex, users can define their own agents in Settings → Agent
+(`App/Views/CustomAgentsSettingsView.swift`, persisted as `ArgusConfig.customAgents`): id, name, launch
+command, optional color and optional regex display patterns. There are no built-in presets.
+`AgentSelection`/`AgentType` are string-backed structs (`.claude`/`.codex` plus any valid custom id,
+`^[a-z0-9][a-z0-9-]{0,23}$`, never `claude`/`codex`/`shell`); `PaneRole` is `.shell | .agentPane(AgentSelection)`,
+and a custom agent's tmux session type is `c-<id>`. Availability is resolved at read time
+(`resolved`, `agent(forProjectPath:)`), so a deleted agent falls back to Claude and re-adding it restores
+project overrides; deleting one also closes its tabs (`AgentTabsStore.pruneUnavailableAgents`).
+
+A custom agent has **`.display`-source state only** (no transcript inference, no hook): the display watcher
+captures it only if it has at least one pattern, using `Patterns.empty` overridden by its patterns, so an
+agent with none stays idle. Diff review and page translation keep using Claude/Codex
+(`ArgusConfig.headlessAgent(for:)`). The agent pane has no split mode — only the active tab renders.
 
 ## Web view
 
@@ -397,7 +412,7 @@ is additive and all of it is real spend. Parsed records are cached per file by `
 | `App/Views/AgentPaneView.swift` | The agent view: tab bar + the active agent's `TerminalHost` |
 | `App/Views/AgentTabBarView.swift` | Tab bar UI above the agent view, one chip per open agent tab |
 | `App/Views/AgentTabsStore.swift` | Per-worktree open/active agent tabs; drives `PanePool` role registration (not a tmux mirror) |
-| `Packages/ArgusCore/Sources/ArgusConfigKit/PaneLayoutResolver.swift` | Pure rules: required/visible/ordered pane roles for a worktree's open agent tabs |
+| `Packages/ArgusCore/Sources/ArgusConfigKit/PaneLayoutResolver.swift` | Pure rules: required/visible/ordered pane roles for a worktree's open agent tabs + display mode |
 | `App/Views/PanePool.swift` | Owns shell/claude/codex `TerminalHost`s; role registration driven by the open agent tabs |
 | `App/Views/TerminalTabsStore.swift` | Polls the selected worktree's shell tmux session's windows; issues select/new/close tmux commands |
 | `App/Views/TerminalTabBarView.swift` | Tab bar UI above the shell pane, one tab per tmux window |
