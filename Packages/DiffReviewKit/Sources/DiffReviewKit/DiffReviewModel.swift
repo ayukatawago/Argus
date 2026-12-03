@@ -85,12 +85,13 @@ public final class DiffReviewModel {
         return commits[range.lowerBound].hash
     }
 
-    private var fullCommitRange: ClosedRange<Int>? {
-        commits.isEmpty ? nil : 0...(commits.count - 1)
+    /// Every real commit plus the synthetic "Uncommitted changes" row (index `-1`).
+    var fullCommitRange: ClosedRange<Int> {
+        -1...(commits.count - 1)
     }
 
     /// The selection actually in effect: the explicit `selectedCommitRange` when set, otherwise
-    /// every real commit (never uncommitted changes) by default.
+    /// every real commit plus uncommitted changes by default.
     private var currentRange: ClosedRange<Int>? {
         selectedCommitRange ?? fullCommitRange
     }

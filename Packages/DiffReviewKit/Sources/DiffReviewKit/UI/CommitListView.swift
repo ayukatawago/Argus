@@ -13,12 +13,8 @@ struct CommitListView: View {
     /// single-row selection. `-1` is the "Uncommitted changes" row.
     @State private var anchorIndex: Int?
 
-    private var fullRange: ClosedRange<Int>? {
-        model.commits.isEmpty ? nil : 0...(model.commits.count - 1)
-    }
-
     private var selectedRange: ClosedRange<Int>? {
-        model.selectedCommitRange ?? fullRange
+        model.selectedCommitRange ?? model.fullCommitRange
     }
 
     var body: some View {
