@@ -24,12 +24,12 @@ public enum OnboardingChecklist {
     /// Every executable name worth resolving for `config`, so the caller can look them all up in
     /// one pass.
     public static func executablesToResolve(config: ArgusConfig) -> [String] {
-        AgentSelection.allCases.compactMap { executable(fromCommand: config.launchCommand(for: $0)) }
+        AgentSelection.builtIns.compactMap { executable(fromCommand: config.launchCommand(for: $0) ?? "") }
     }
 
     public static func steps(config: ArgusConfig, foundExecutables: Set<String>) -> [OnboardingStep] {
-        let agentSteps = AgentSelection.allCases.map { agent -> OnboardingStep in
-            let executable = executable(fromCommand: config.launchCommand(for: agent))
+        let agentSteps = AgentSelection.builtIns.map { agent -> OnboardingStep in
+            let executable = executable(fromCommand: config.launchCommand(for: agent) ?? "")
             let found = executable.map(foundExecutables.contains) ?? false
             let detail =
                 found

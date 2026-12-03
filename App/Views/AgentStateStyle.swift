@@ -24,6 +24,7 @@ extension AgentState {
         }
     }
 
+    @MainActor
     func dotColor(for agentType: AgentType) -> Color {
         switch self {
         case .idle: Color.secondary.opacity(0.4)

@@ -1,6 +1,7 @@
 import ArgusConfigKit
 import Monitors
 import SwiftUI
+import Workspaces
 
 /// An agent's logo from the asset catalog, sized to sit beside the usage chips' caption-size text.
 /// `ClaudeLogo` keeps its own orange; `CodexLogo` is a template image, so it follows the toolbar's
@@ -141,5 +142,15 @@ extension AppShellView {
         if !ordered.contains(focusedRole) {
             focusedRole = ordered.first ?? .shell
         }
+    }
+
+    /// A custom agent deleted in Settings: close its tabs everywhere (killing the tmux sessions) and
+    /// keep every worktree on at least one tab.
+    func pruneRemovedAgents(worktrees: [GitWorktree]) {
+        let config = configStore.config
+        agentTabs.pruneUnavailableAgents(
+            available: config.availableAgents, fallback: config.resolved(config.agent),
+            pathForID: { id in worktrees.first { $0.id == id }?.path })
+        clampFocusedRole()
     }
 }

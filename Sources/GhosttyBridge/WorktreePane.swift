@@ -30,8 +30,10 @@ final class WorktreePane {
         let envPreamble = Self.envExportPreamble()
         let program: [String]
         if let agent = role.agent {
-            let launch = ArgusConfigStore.shared.config.launchCommand(for: agent)
-            program = [shell, "-l", "-c", "\(envPreamble)\(launch) || exec \(ShellQuote.quote(shell)) -l"]
+            // A custom agent deleted while its tab was open has no command: just give it a login shell.
+            let launch = ArgusConfigStore.shared.config.launchCommand(for: agent) ?? ""
+            let prefix = launch.trimmingCharacters(in: .whitespaces).isEmpty ? "" : "\(launch) || "
+            program = [shell, "-l", "-c", "\(envPreamble)\(prefix)exec \(ShellQuote.quote(shell)) -l"]
         } else {
             program = ["\(envPreamble)exec \(ShellQuote.quote(shell)) -l"]
         }

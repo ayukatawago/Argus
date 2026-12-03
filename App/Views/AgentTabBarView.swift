@@ -8,6 +8,7 @@ import SwiftUI
 /// tab is Argus state, not a tmux command (see `AgentTabsStore`'s doc comment).
 struct AgentTabBarView: View {
     @ObservedObject var store: AgentTabsStore
+    @EnvironmentObject private var configStore: ArgusConfigStore
     @ObservedObject var agentBus: AgentStateBus
     var worktreePath: String
     /// Called after an action changes which tab is active, with the pane role that should receive
@@ -42,7 +43,7 @@ struct AgentTabBarView: View {
         let isActive = store.tabs.active == agent
         return HStack(spacing: 6) {
             AgentDot(state: agentBus.state(for: worktreePath, agent: agent.agentType), agentType: agent.agentType)
-            Text(agent.displayName)
+            Text(name(of: agent))
                 .font(.system(size: 13))
                 .lineLimit(1)
             if hoveredAgent == agent, store.tabs.open.count > 1 {
@@ -54,7 +55,7 @@ struct AgentTabBarView: View {
                 }
                 .buttonStyle(.plain)
                 .focusable(false)
-                .accessibilityLabel("Close \(agent.displayName) tab")
+                .accessibilityLabel("Close \(name(of: agent)) tab")
             }
         }
         .padding(.horizontal, 12)
@@ -66,7 +67,7 @@ struct AgentTabBarView: View {
         .contentShape(Rectangle())
         .contextMenu {
             if store.tabs.open.count > 1 {
-                Button("Close \(agent.displayName) Tab") { close(agent) }
+                Button("Close \(name(of: agent)) Tab") { close(agent) }
             }
         }
         .accessibilityElement(children: .combine)
@@ -74,18 +75,43 @@ struct AgentTabBarView: View {
         .accessibilityAction { select(agent) }
     }
 
+    private func name(of agent: AgentSelection) -> String {
+        configStore.config.displayName(for: agent)
+    }
+
+    /// One closed agent: a plain `+`. Several (custom agents configured): a menu listing them.
     @ViewBuilder
     private var newTabButton: some View {
-        if store.tabs.closed != nil {
-            Button(action: openClosed) {
-                Image(systemName: "plus")
-                    .font(.system(size: 12, weight: .medium))
-                    .frame(width: Self.barHeight, height: Self.barHeight)
+        let closed = store.closedAgents
+        if closed.count == 1, let agent = closed.first {
+            Button {
+                open(agent)
+            } label: {
+                plusIcon
             }
             .buttonStyle(.plain)
             .focusable(false)
-            .accessibilityLabel("Open \(store.tabs.closed?.displayName ?? "agent") tab")
+            .accessibilityLabel("Open \(name(of: agent)) tab")
+        } else if closed.count > 1 {
+            Menu {
+                ForEach(closed) { agent in
+                    Button(name(of: agent)) { open(agent) }
+                }
+            } label: {
+                plusIcon
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Open agent tab")
         }
+    }
+
+    private var plusIcon: some View {
+        Image(systemName: "plus")
+            .font(.system(size: 12, weight: .medium))
+            .frame(width: Self.barHeight, height: Self.barHeight)
+            .contentShape(Rectangle())
     }
 
     private func select(_ agent: AgentSelection) {
@@ -93,8 +119,8 @@ struct AgentTabBarView: View {
         onActivate(agent.paneRole)
     }
 
-    private func openClosed() {
-        guard store.openClosedTab() else { return }
+    private func open(_ agent: AgentSelection) {
+        guard store.openTab(agent) else { return }
         onActivate(store.tabs.active.paneRole)
     }
 

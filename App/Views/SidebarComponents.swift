@@ -3,6 +3,7 @@ import ArgusConfigKit
 import SwiftUI
 
 struct RepoHeader: View {
+    @EnvironmentObject private var configStore: ArgusConfigStore
     let name: String
     let isGitRepo: Bool
     let hiddenCount: Int
@@ -20,7 +21,7 @@ struct RepoHeader: View {
             Text(name)
                 .font(.headline)
             if let agentOverride {
-                Text(agentOverride.displayName)
+                Text(configStore.config.displayName(for: agentOverride))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 5)
@@ -68,11 +69,11 @@ struct RepoHeader: View {
             } label: {
                 agentMenuLabel("Use default", isSelected: agentOverride == nil)
             }
-            ForEach(AgentSelection.allCases) { option in
+            ForEach(configStore.config.availableAgents) { option in
                 Button {
                     onSelectAgent(option)
                 } label: {
-                    agentMenuLabel(option.displayName, isSelected: agentOverride == option)
+                    agentMenuLabel(configStore.config.displayName(for: option), isSelected: agentOverride == option)
                 }
             }
         } label: {
@@ -157,6 +158,7 @@ struct AgentDot: View {
         switch agentType {
         case .claude: "Claude"
         case .codex: "Codex"
+        default: ArgusConfigStore.shared.config.displayName(for: agentType.agentSelection)
         }
     }
 }
@@ -299,9 +301,38 @@ struct ShimmerText: View {
 let claudePeach = Color(red: 222 / 255, green: 115 / 255, blue: 86 / 255)
 let codexAzure = Color(red: 43 / 255, green: 143 / 255, blue: 255 / 255)
 
+/// Accent colors a custom agent without its own `color` picks from, by a stable hash of its id so
+/// the same agent is always the same color across launches (Swift's `hashValue` is randomized).
+private let customAgentPalette: [Color] = [
+    Color(red: 0.55, green: 0.40, blue: 0.85), Color(red: 0.20, green: 0.65, blue: 0.60),
+    Color(red: 0.85, green: 0.55, blue: 0.20), Color(red: 0.80, green: 0.35, blue: 0.60),
+    Color(red: 0.40, green: 0.60, blue: 0.25), Color(red: 0.30, green: 0.50, blue: 0.80),
+]
+
+extension Color {
+    /// `#RRGGBB` (the `#` optional); `nil` for anything else.
+    init?(hex: String) {
+        let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return nil }
+        self.init(
+            red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255)
+    }
+}
+
+@MainActor
 func agentColor(_ type: AgentType) -> Color {
     switch type {
-    case .claude: claudePeach
-    case .codex: codexAzure
+    case .claude: return claudePeach
+    case .codex: return codexAzure
+
+    default:
+        if let hex = ArgusConfigStore.shared.config.customAgent(for: type.agentSelection)?.color,
+            let color = Color(hex: hex)
+        {
+            return color
+        }
+        let hash = type.rawValue.utf8.reduce(into: UInt32(2_166_136_261)) { $0 = ($0 ^ UInt32($1)) &* 16_777_619 }
+        return customAgentPalette[Int(hash % UInt32(customAgentPalette.count))]
     }
 }

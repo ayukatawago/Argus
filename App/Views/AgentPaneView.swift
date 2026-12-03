@@ -2,8 +2,8 @@ import AgentStateKit
 import ArgusConfigKit
 import SwiftUI
 
-/// The agent view: a tab bar over the worktree's open agent tabs (Claude/Codex), above the active
-/// tab's pane — see `PaneLayoutResolver.activeAgentRole`.
+/// The agent view: a tab bar over the worktree's open agent tabs (Claude, Codex, and any custom
+/// agents), above the active tab's pane — see `PaneLayoutResolver.activeAgentRole`.
 struct AgentPaneView: View {
     @ObservedObject var agentTabs: AgentTabsStore
     @ObservedObject var agentBus: AgentStateBus

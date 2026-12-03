@@ -1,17 +1,42 @@
 import Combine
 import Foundation
 
-public enum AgentSelection: String, Codable, CaseIterable, Identifiable, Sendable {
-    case claude
-    case codex
+/// Identifies an agent: one of the two built-ins (`.claude`, `.codex`) or a user-defined
+/// `ArgusConfig.CustomAgent` by its `id`. Encoded as a bare string, so `"agent": "claude"` and the
+/// `projectAgents` values keep their JSON shape. Whether a custom id still exists is decided at
+/// read time (`ArgusConfig.resolved(_:)`), not at decode time, so removing and re-adding a custom
+/// agent restores the per-project choices that referenced it.
+public struct AgentSelection: RawRepresentable, Hashable, Codable, Identifiable, Sendable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let claude = AgentSelection(rawValue: "claude")
+    public static let codex = AgentSelection(rawValue: "codex")
+    public static let builtIns: [AgentSelection] = [.claude, .codex]
 
     public var id: String { rawValue }
+    public var isBuiltIn: Bool { Self.builtIns.contains(self) }
 
+    /// The built-in agents' names; a custom agent's own `name` lives in config —
+    /// use `ArgusConfig.displayName(for:)` when a config is at hand.
     public var displayName: String {
         switch self {
         case .claude: "Claude Code"
         case .codex: "Codex"
+        default: rawValue
         }
+    }
+
+    public init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
     }
 }
 
@@ -66,6 +91,8 @@ public struct ArgusConfig: Codable, Equatable, Sendable {
     /// default browser). Off restores the old always-external behaviour.
     public var openLinksInApp = true
     public var webTranslation = WebTranslation()
+    /// User-defined agents offered alongside Claude Code and Codex — see `ArgusConfig+CustomAgents.swift`.
+    public var customAgents: [CustomAgent] = []
 
     // Needed because we declare a custom init(from:).
     public init() {}
@@ -98,11 +125,13 @@ public struct ArgusConfig: Codable, Equatable, Sendable {
         agentDisplayPatterns = read(.agentDisplayPatterns, defaults.agentDisplayPatterns)
         codexUsage = read(.codexUsage, defaults.codexUsage)
         claudeUsage = read(.claudeUsage, defaults.claudeUsage)
-        // Decoded as raw strings first rather than `[String: AgentSelection]` directly, so one
-        // unrecognized value (a future third agent, a hand-edited typo) drops just that entry
-        // instead of failing the whole dictionary decode and resetting every override to none.
+        // Any string is kept (including an id whose custom agent was since removed): availability is
+        // checked at read time by `resolved(_:)`, so re-adding that agent restores the override.
         let rawProjectAgents: [String: String] = read(.projectAgents, [:])
-        projectAgents = rawProjectAgents.compactMapValues(AgentSelection.init(rawValue:))
+        projectAgents = rawProjectAgents.mapValues(AgentSelection.init(rawValue:))
+        customAgents = Self.sanitized(
+            (try? container.decodeIfPresent([LossyElement<CustomAgent>].self, forKey: .customAgents))?
+                .compactMap(\.value) ?? [])
         onboardingDismissed = read(.onboardingDismissed, defaults.onboardingDismissed)
         agentsOverTerminalRatio = read(.agentsOverTerminalRatio, defaults.agentsOverTerminalRatio)
         openLinksInApp = read(.openLinksInApp, defaults.openLinksInApp)
@@ -113,7 +142,7 @@ public struct ArgusConfig: Codable, Equatable, Sendable {
         case leaderKey, leaderTimeoutSeconds, keyBindings, agent, layout
         case claudeCommand, codexCommand, diskMonitor, github, environmentVariables, popupShortcuts
         case agentDisplayPatterns, projectAgents, codexUsage, claudeUsage, onboardingDismissed
-        case agentsOverTerminalRatio, openLinksInApp, webTranslation
+        case agentsOverTerminalRatio, openLinksInApp, webTranslation, customAgents
     }
 
     /// `agentsOverTerminalRatio` limited to a range where both panes stay usable.
@@ -122,19 +151,14 @@ public struct ArgusConfig: Codable, Equatable, Sendable {
         return min(max(agentsOverTerminalRatio, 0.2), 0.9)
     }
 
-    public func launchCommand(for selection: AgentSelection) -> String {
-        switch selection {
-        case .claude: claudeCommand
-        case .codex: codexCommand
-        }
-    }
-
     /// The agent to use for a worktree belonging to the project at `projectPath` (a repo
     /// `mainPath`): its override if it has one, otherwise the global default `agent`. A nil or
     /// untracked path — e.g. a CLI-originated `argus diff` on a folder outside the sidebar — falls
-    /// back too.
+    /// back too, as does an override naming a custom agent that no longer exists.
     public func agent(forProjectPath projectPath: String?) -> AgentSelection {
-        guard let projectPath, let override = projectAgents[projectPath] else { return agent }
+        guard let projectPath, let override = projectAgents[projectPath], isAvailable(override) else {
+            return resolved(agent)
+        }
         return override
     }
 

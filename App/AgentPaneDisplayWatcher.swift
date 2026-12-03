@@ -41,10 +41,12 @@ final class AgentPaneDisplayWatcher: ObservableObject {
 
     private nonisolated static let pollIntervalNanoseconds: UInt64 = 1_000_000_000
 
-    private static let roles: [(role: PaneRole, agent: AgentType)] = [
-        (.claude, .claude),
-        (.codex, .codex),
-    ]
+    /// The agents worth capturing this poll: both built-ins, plus every custom agent that has at
+    /// least one display pattern — without one the parser has nothing to match, so capturing its pane
+    /// would only cost a tmux call to learn nothing. Read per poll so Settings edits apply live.
+    private static func watchedAgents(config: ArgusConfig) -> [AgentSelection] {
+        AgentSelection.builtIns + config.customAgents.filter(\.hasDisplayPatterns).map(\.selection)
+    }
 
     func attach(agentBus: AgentStateBus) {
         self.agentBus = agentBus
@@ -78,10 +80,11 @@ final class AgentPaneDisplayWatcher: ObservableObject {
         }
 
         var sessionToKey: [String: AgentKey] = [:]
+        let agents = Self.watchedAgents(config: ArgusConfigStore.shared.config)
         for path in knownPaths {
-            for entry in Self.roles {
-                let session = WorktreePane.sessionName(for: entry.role, path: path)
-                sessionToKey[session] = AgentKey(worktreePath: path, agent: entry.agent)
+            for agent in agents {
+                let session = WorktreePane.sessionName(for: agent.paneRole, path: path)
+                sessionToKey[session] = AgentKey(worktreePath: path, agent: agent.agentType)
             }
         }
 
@@ -165,24 +168,25 @@ final class AgentPaneDisplayWatcher: ObservableObject {
     private func resolvedPatterns(for agent: AgentType) -> AgentPaneDisplayParser.Patterns {
         let defaults: AgentPaneDisplayParser.Patterns
         let overrides: ArgusConfig.AgentDisplayPatternOverrides?
+        let config = ArgusConfigStore.shared.config
         switch agent {
         case .claude:
             defaults = .claudeDefaults
-            overrides = ArgusConfigStore.shared.config.agentDisplayPatterns.claude
+            overrides = config.agentDisplayPatterns.claude
 
         case .codex:
             defaults = .codexDefaults
-            overrides = ArgusConfigStore.shared.config.agentDisplayPatterns.codex
+            overrides = config.agentDisplayPatterns.codex
+
+        default:
+            // A custom agent has no built-in vocabulary: only what the user configured counts.
+            defaults = .empty
+            overrides = config.customAgent(for: agent.agentSelection)?.displayPatterns
         }
         return defaults.overriding(
             running: overrides?.running, finished: overrides?.finished, ready: overrides?.ready,
             awaitingApproval: overrides?.awaitingApproval, agentUI: overrides?.agentUI)
     }
 
-    private static func hookAgentString(for agent: AgentType) -> String {
-        switch agent {
-        case .claude: "claude"
-        case .codex: "codex"
-        }
-    }
+    private static func hookAgentString(for agent: AgentType) -> String { agent.rawValue }
 }

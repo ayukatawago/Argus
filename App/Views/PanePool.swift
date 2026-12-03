@@ -1,25 +1,34 @@
 import AgentStateKit
 import ArgusConfigKit
 import ArgusSupport
+import Combine
 import SwiftUI
 
 @MainActor
 final class PanePool: ObservableObject {
     let shellHost = TerminalHost(frame: .zero)
-    let claudeHost = TerminalHost(frame: .zero)
-    let codexHost = TerminalHost(frame: .zero)
+    /// One host per agent, created the first time that agent's role is registered or looked up.
+    /// Not `@Published`: hosts are only ever added, and views observe the host they render.
+    private var agentHosts: [AgentSelection: TerminalHost] = [:]
+    private var focusSubscriptions: [AgentSelection: AnyCancellable] = [:]
     private var panes: [String: WorktreePane] = [:]
     /// Bumped whenever a role is (re)registered, so an in-flight `closeRole` can tell that the tab
     /// was reopened while it was awaiting `kill-session` — see `closeRole`.
     private var roleGenerations = GenerationCounter<String>()
     @Published private(set) var activeIDs: Set<String> = []
+    /// The agent whose terminal most recently took keyboard focus, so `focusedRole` can follow a
+    /// click straight into an agent pane (see `onReceiveFocusSync`).
+    @Published private(set) var focusedAgent: AgentSelection?
 
     func host(for role: PaneRole) -> TerminalHost {
-        switch role {
-        case .shell: shellHost
-        case .claude: claudeHost
-        case .codex: codexHost
+        guard let agent = role.agent else { return shellHost }
+        if let existing = agentHosts[agent] { return existing }
+        let host = TerminalHost(frame: .zero)
+        agentHosts[agent] = host
+        focusSubscriptions[agent] = host.$hasFocus.sink { [weak self] focused in
+            if focused { self?.focusedAgent = agent }
         }
+        return host
     }
 
     /// Registers `roles` for `id`, building the worktree's pane (and its shell tmux session) on
@@ -45,18 +54,16 @@ final class PanePool: ObservableObject {
         getOrCreate(id: id, workingDirectory: workingDirectory, roles: [role])
     }
 
+    private var allHosts: [TerminalHost] { [shellHost] + agentHosts.values }
+
     func activate(id: String?) {
-        shellHost.activate(id: id)
-        claudeHost.activate(id: id)
-        codexHost.activate(id: id)
+        for host in allHosts { host.activate(id: id) }
     }
 
     func release(id: String) {
         guard panes[id] != nil else { return }
         panes.removeValue(forKey: id)
-        shellHost.unregister(id: id)
-        claudeHost.unregister(id: id)
-        codexHost.unregister(id: id)
+        for host in allHosts { host.unregister(id: id) }
         activeIDs.remove(id)
     }
 

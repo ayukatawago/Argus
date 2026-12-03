@@ -84,18 +84,48 @@ final class AgentTabsStore: ObservableObject {
     func openTab(_ agent: AgentSelection) -> Bool {
         guard let id = worktreeID, let path = worktreePath else { return false }
         var current = tabs(for: id)
-        let opened = current.open(agent)
+        let opened = current.open(agent, order: ArgusConfigStore.shared.config.availableAgents)
         byWorktree[id] = current
         if opened { pool?.openRole(id: id, workingDirectory: path, role: agent.paneRole) }
         return opened
     }
 
-    /// Opens whichever agent doesn't have a tab yet — the `+` chip / leader-`t` action on the
-    /// agent pane. No-op when both tabs are already open.
+    /// The agents the selected worktree has no tab for, in config order — what the `+` chip offers.
+    var closedAgents: [AgentSelection] {
+        tabs.closed(in: ArgusConfigStore.shared.config.availableAgents)
+    }
+
+    /// Opens the first agent that doesn't have a tab yet — leader `t` on the agent pane. No-op when
+    /// every available agent already has one; the tab bar's `+` menu is how to pick a specific one.
     @discardableResult
     func openClosedTab() -> Bool {
-        guard let closed = tabs.closed else { return false }
+        guard let closed = closedAgents.first else { return false }
         return openTab(closed)
+    }
+
+    /// Drops tabs for agents that no longer exist (a custom agent deleted in Settings) in every
+    /// worktree: kills their tmux sessions and state, and opens `fallback` in a worktree that would
+    /// otherwise be left with no tab. `pathForID` maps a worktree id to its path (needed for the
+    /// tmux session name and the state bus), `nil` for a worktree that has gone away.
+    func pruneUnavailableAgents(
+        available: [AgentSelection], fallback: AgentSelection, pathForID: (String) -> String?
+    ) {
+        for (id, var current) in byWorktree {
+            let before = current.open
+            let removed = current.prune(keeping: available, fallback: fallback)
+            guard !removed.isEmpty else { continue }
+            byWorktree[id] = current
+            guard let path = pathForID(id) else { continue }
+            for agent in removed {
+                agentBus?.reset(for: path, agent: agent.agentType)
+                Task { [pool] in
+                    await pool?.closeRole(id: id, workingDirectory: path, role: agent.paneRole)
+                }
+            }
+            for agent in current.open where !before.contains(agent) {
+                pool?.openRole(id: id, workingDirectory: path, role: agent.paneRole)
+            }
+        }
     }
 
     /// Closes `agent`'s tab: kills its tmux session and unregisters its role. Refused (a no-op

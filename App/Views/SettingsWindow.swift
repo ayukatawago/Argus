@@ -113,6 +113,8 @@ struct AgentSettingsView: View {
             translationSection
             Divider()
             commandsSection
+            Divider()
+            CustomAgentsSettingsView(config: $config)
         }
     }
 
@@ -121,17 +123,17 @@ struct AgentSettingsView: View {
             Text("AI Agent")
                 .font(.headline)
             Picker("Agent", selection: $config.agent) {
-                ForEach(AgentSelection.allCases) { option in
-                    Text(option.displayName).tag(option)
+                ForEach(config.availableAgents) { option in
+                    Text(config.displayName(for: option)).tag(option)
                 }
             }
             .pickerStyle(.menu)
             .labelsHidden()
             .frame(width: 180)
-            Text("The default agent tab opened for a newly selected worktree. The other agent's")
+            Text("The default agent tab opened for a newly selected worktree. The other agents'")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text("tab can still be opened on demand from the agent pane's \"+\" button.")
+            Text("tabs can still be opened on demand from the agent pane's \"+\" button.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text("A project can override this from its sidebar repo header's context menu.")
@@ -175,10 +177,13 @@ struct AgentSettingsView: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 200)
             }
-            Text("The translate button in the web view uses the worktree's default agent with these lightweight")
+            Text("The translate button in the web view uses the default agent (Claude Code or Codex — a custom")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text("models. The source language is detected automatically.")
+            Text("default falls back to Claude Code) with these lightweight models. The source language is")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text("detected automatically.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

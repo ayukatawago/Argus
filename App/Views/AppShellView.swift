@@ -111,7 +111,9 @@ struct AppShellView: View {
                 guard let id = selectedWorktreeID,
                     let worktree = store.repos.flatMap(\.worktrees).first(where: { $0.id == id })
                 else { return }
-                diffReview.open(worktreePath: worktree.path, agent: agent(forWorktreePath: worktree.path))
+                diffReview.open(
+                    worktreePath: worktree.path,
+                    agent: configStore.config.headlessAgent(for: agent(forWorktreePath: worktree.path)))
             }
             .onReceiveTabBindings(
                 focusedRole: $focusedRole, terminalTabs: terminalTabs, agentTabs: agentTabs, pool: pool
@@ -257,10 +259,11 @@ struct AppShellView: View {
         .onReceive(NotificationCenter.default.publisher(for: .selectPreviousWorktree)) { _ in
             navigateWorktrees(forward: false)
         }
-        .onReceive(NotificationCenter.default.publisher(for: .refreshWorkspace)) { _ in
-            store.requestRefresh()
-        }
+        .onReceive(NotificationCenter.default.publisher(for: .refreshWorkspace)) { _ in store.requestRefresh() }
         .onChange(of: agentTabs.byWorktree) { _, _ in clampFocusedRole() }
+        .onChange(of: configStore.config.customAgents) { _, _ in
+            pruneRemovedAgents(worktrees: store.repos.flatMap(\.worktrees))
+        }
     }
 
     /// The agent to seed/use for the worktree at `path`: its project's override if the sidebar has
@@ -283,7 +286,7 @@ extension AppShellView {
         let path = agentTabs.worktreePath
         // The web column is shared by every worktree, so translation always uses the global default agent.
         return DetailWithWebColumn(
-            store: WebPaneStore.shared, translateAgent: config.agent,
+            store: WebPaneStore.shared, translateAgent: config.headlessAgent(for: config.agent),
             translation: config.webTranslation
         ) {
             if let path {

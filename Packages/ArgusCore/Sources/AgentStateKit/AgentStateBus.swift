@@ -32,6 +32,15 @@ public final class AgentStateBus: ObservableObject {
     /// `apply(_:source:)` rather than raced against the display signal.
     private var displayCovered: Set<AgentKey> = []
 
+    /// Custom (non-built-in) agents that have ever been written to `states`. Lets the per-worktree
+    /// reads/resets below enumerate "every agent" without scanning `states` (read per sidebar row
+    /// per render) or touching the filesystem for a canonical path.
+    private var knownCustomAgents: Set<AgentType> = []
+
+    private var allKnownAgents: [AgentType] {
+        AgentType.builtIns + knownCustomAgents.sorted { $0.rawValue < $1.rawValue }
+    }
+
     public init() {}
 
     public func start() {
@@ -67,7 +76,7 @@ public final class AgentStateBus: ObservableObject {
     }
 
     public func statesByAgent(for worktreePath: String) -> [AgentType: AgentState] {
-        Dictionary(uniqueKeysWithValues: AgentType.allCases.map { ($0, state(for: worktreePath, agent: $0)) })
+        Dictionary(uniqueKeysWithValues: allKnownAgents.map { ($0, state(for: worktreePath, agent: $0)) })
     }
 
     /// The single state + agent identity a worktree-level indicator shows — see
@@ -82,7 +91,7 @@ public final class AgentStateBus: ObservableObject {
     /// released — every agent for it is gone.
     public func reset(for worktreePath: String) {
         let canonical = canonicalPath(worktreePath)
-        for agent in AgentType.allCases {
+        for agent in allKnownAgents {
             updateState(
                 .idle, key: AgentKey(worktreePath: worktreePath, agent: agent),
                 canonicalKey: AgentKey(worktreePath: canonical, agent: agent))
@@ -104,7 +113,7 @@ public final class AgentStateBus: ObservableObject {
     /// concurrently running agent from reporting as running.
     public func dismissAttentionStates(for worktreePath: String) {
         let canonical = canonicalPath(worktreePath)
-        for agent in AgentType.allCases {
+        for agent in allKnownAgents {
             let key = AgentKey(worktreePath: worktreePath, agent: agent)
             let canonicalKey = AgentKey(worktreePath: canonical, agent: agent)
             guard states[key] == .done || states[key] == .waitingForApproval else { continue }
@@ -146,6 +155,7 @@ public final class AgentStateBus: ObservableObject {
     // up to 2 emissions per payload (raw path + canonical path). Guarding each write is what keeps
     // a repeated, identical event from causing visible churn downstream.
     private func updateState(_ state: AgentState, key: AgentKey, canonicalKey: AgentKey) {
+        if !key.agent.isBuiltIn { knownCustomAgents.insert(key.agent) }
         if states[key] != state { states[key] = state }
         if canonicalKey != key, states[canonicalKey] != state { states[canonicalKey] = state }
     }

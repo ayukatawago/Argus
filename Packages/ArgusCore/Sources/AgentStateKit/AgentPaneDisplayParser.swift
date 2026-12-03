@@ -49,6 +49,11 @@ public enum AgentPaneDisplayParser {
             self.agentUI = agentUI
         }
 
+        /// No patterns at all — the base a custom agent's own overrides are layered onto. Matches
+        /// nothing, so `signal(fromPane:patterns:)` returns `nil` (indeterminate) until the user
+        /// supplies at least one pattern.
+        public static let empty = Patterns(running: [], finished: [], ready: [], awaitingApproval: [], agentUI: [])
+
         /// Verified against live Claude Code 2.1.236 panes (see `AgentPaneDisplayParserTests`'s
         /// fixtures, captured today). The spinner glyph (✻ ✽ ✶ ✳) and verb (Marinating, Sautéed,
         /// Baked, ...) both rotate through the CLI's own randomized vocabulary, so neither is
