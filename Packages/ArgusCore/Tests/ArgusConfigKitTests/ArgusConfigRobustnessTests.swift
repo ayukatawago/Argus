@@ -111,9 +111,11 @@ struct ArgusConfigRobustnessTests {
         #expect(config.claudeCommand == "claude -c")
     }
 
-    @Test("an unknown project agent value drops only that entry")
+    @Test("an unknown project agent id is kept but resolves to the default until such an agent exists")
     func unknownProjectAgent() throws {
         let config = try decode(#"{"projectAgents":{"/a":"codex","/b":"gemini"}}"#)
-        #expect(config.projectAgents == ["/a": .codex])
+        #expect(config.projectAgents == ["/a": .codex, "/b": AgentSelection(rawValue: "gemini")])
+        #expect(config.agent(forProjectPath: "/a") == .codex)
+        #expect(config.agent(forProjectPath: "/b") == .claude)
     }
 }

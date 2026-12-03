@@ -291,4 +291,43 @@ struct AgentStateBusTests {
 
         #expect(count == 1)
     }
+
+    @Test("a custom agent's payloads are tracked and reset independently of the built-ins")
+    func customAgentState() {
+        let bus = AgentStateBus()
+        let path = "/tmp/custom-agent"
+        let gemini = AgentType(rawValue: "gemini")
+
+        bus.apply(HookPayload(worktreePath: path, state: "running", agent: "gemini"), source: .display)
+        bus.apply(HookPayload(worktreePath: path, state: "done", agent: "claude"))
+        #expect(bus.state(for: path, agent: gemini) == .running)
+        #expect(bus.statesByAgent(for: path)[gemini] == .running)
+        #expect(bus.worktreeState(for: path).state == .done)
+
+        bus.reset(for: path, agent: gemini)
+        #expect(bus.state(for: path, agent: gemini) == .idle)
+        #expect(bus.state(for: path, agent: .claude) == .done)
+
+        bus.apply(HookPayload(worktreePath: path, state: "waitingForApproval", agent: "gemini"), source: .display)
+        bus.reset(for: path)
+        #expect(bus.state(for: path, agent: gemini) == .idle)
+        #expect(bus.state(for: path, agent: .claude) == .idle)
+    }
+
+    @Test("dismissAttentionStates clears a custom agent's done state")
+    func dismissCustomAgentAttention() {
+        let bus = AgentStateBus()
+        let path = "/tmp/custom-dismiss"
+        let gemini = AgentType(rawValue: "gemini")
+        bus.apply(HookPayload(worktreePath: path, state: "done", agent: "gemini"), source: .display)
+        bus.dismissAttentionStates(for: path)
+        #expect(bus.state(for: path, agent: gemini) == .idle)
+    }
+
+    @Test("a payload tagged with a malformed agent id is dropped")
+    func malformedAgentPayloadDropped() {
+        let bus = AgentStateBus()
+        bus.apply(HookPayload(worktreePath: "/tmp/x", state: "running", agent: "Not Valid"))
+        #expect(bus.states.isEmpty)
+    }
 }

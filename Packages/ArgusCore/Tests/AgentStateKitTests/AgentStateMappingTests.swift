@@ -5,11 +5,13 @@ import Testing
 @Suite("AgentType/AgentState hook mapping")
 struct AgentStateMappingTests {
     @Test(
-        "AgentType(hookAgent:) maps codex/claude/nil to a type, anything else to nil",
+        "AgentType(hookAgent:) maps codex/claude/nil and well-formed custom ids to a type, anything else to nil",
         arguments: [
             (Optional("codex"), Optional(AgentType.codex)), (Optional("claude"), Optional(AgentType.claude)),
             (nil, Optional(AgentType.claude)),
-            (Optional("shell"), nil), (Optional("CODEX"), nil), (Optional(""), nil), (Optional("gemini"), nil),
+            (Optional("shell"), nil), (Optional("CODEX"), nil), (Optional(""), nil),
+            (Optional("gemini"), Optional(AgentType(rawValue: "gemini"))), (Optional("-bad"), nil),
+            (Optional("has space"), nil), (Optional(String(repeating: "a", count: 25)), nil),
         ] as [(String?, AgentType?)]
     )
     func agentTypeMapping(raw: String?, expected: AgentType?) {

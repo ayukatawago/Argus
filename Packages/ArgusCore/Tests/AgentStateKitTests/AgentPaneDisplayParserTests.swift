@@ -288,4 +288,13 @@ struct AgentPaneDisplayParserTests {
             running: [#"…\s*\(\d+[hms]"#], finished: [], ready: [], awaitingApproval: [], agentUI: [])
         #expect(AgentPaneDisplayParser.signal(fromPane: "", patterns: patterns) == nil)
     }
+
+    @Test("empty patterns are indeterminate; a single override makes just that signal decisive")
+    func emptyPatternsForCustomAgents() {
+        #expect(AgentPaneDisplayParser.signal(fromPane: "Working... 3s", patterns: .empty) == nil)
+        let patterns = AgentPaneDisplayParser.Patterns.empty.overriding(
+            running: ["Working"], finished: nil, ready: nil, awaitingApproval: nil, agentUI: nil)
+        #expect(AgentPaneDisplayParser.signal(fromPane: "Working... 3s", patterns: patterns) == .running)
+        #expect(AgentPaneDisplayParser.signal(fromPane: "all quiet", patterns: patterns) == nil)
+    }
 }

@@ -64,7 +64,7 @@ struct PaneLayoutResolverTests {
         arguments: [WindowLayout.terminalAgent, .agentsOverTerminal]
     )
     func orderedRolesAreAlwaysRequired(layout: WindowLayout) {
-        for defaultAgent in AgentSelection.allCases {
+        for defaultAgent in AgentSelection.builtIns {
             for openBoth in [false, true] {
                 var tabs = AgentTabs(defaultAgent: defaultAgent)
                 if openBoth { tabs.open(defaultAgent == .claude ? .codex : .claude) }

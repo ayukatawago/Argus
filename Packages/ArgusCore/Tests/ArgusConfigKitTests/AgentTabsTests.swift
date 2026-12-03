@@ -9,12 +9,12 @@ struct AgentTabsTests {
         let claude = AgentTabs(defaultAgent: .claude)
         #expect(claude.open == [.claude])
         #expect(claude.active == .claude)
-        #expect(claude.closed == .codex)
+        #expect(claude.closed() == [.codex])
 
         let codex = AgentTabs(defaultAgent: .codex)
         #expect(codex.open == [.codex])
         #expect(codex.active == .codex)
-        #expect(codex.closed == .claude)
+        #expect(codex.closed() == [.claude])
     }
 
     @Test("open yields canonical [claude, codex] order regardless of which opened first")
@@ -102,10 +102,63 @@ struct AgentTabsTests {
         #expect(single.active == .claude)
     }
 
-    @Test("closed is nil when both tabs are open")
-    func closedIsNilWhenBothOpen() {
+    @Test("closed is empty when both built-in tabs are open")
+    func closedIsEmptyWhenBothOpen() {
         var tabs = AgentTabs(defaultAgent: .claude)
         tabs.open(.codex)
-        #expect(tabs.closed == nil)
+        #expect(tabs.closed().isEmpty)
+    }
+
+    // MARK: - custom agents
+
+    private static let gemini = AgentSelection(rawValue: "gemini")
+    private static let order: [AgentSelection] = [.claude, .codex, gemini]
+
+    @Test("open keeps the supplied order, with custom agents after the built-ins")
+    func openFollowsSuppliedOrder() {
+        var tabs = AgentTabs(defaultAgent: Self.gemini)
+        tabs.open(.codex, order: Self.order)
+        tabs.open(.claude, order: Self.order)
+        #expect(tabs.open == [.claude, .codex, Self.gemini])
+        #expect(tabs.active == .claude)
+    }
+
+    @Test("an agent missing from the order sorts last instead of being dropped")
+    func openUnlistedAgentSortsLast() {
+        var tabs = AgentTabs(defaultAgent: .claude)
+        tabs.open(Self.gemini)
+        #expect(tabs.open == [.claude, Self.gemini])
+    }
+
+    @Test("closed(in:) lists every closed agent in order")
+    func closedListsAllClosed() {
+        let tabs = AgentTabs(defaultAgent: .codex)
+        #expect(tabs.closed(in: Self.order) == [.claude, Self.gemini])
+    }
+
+    @Test("prune drops removed agents and re-activates a survivor")
+    func pruneDropsRemovedAgents() {
+        var tabs = AgentTabs(defaultAgent: .claude)
+        tabs.open(Self.gemini, order: Self.order)
+        let removed = tabs.prune(keeping: AgentSelection.builtIns, fallback: .claude)
+        #expect(removed == [Self.gemini])
+        #expect(tabs.open == [.claude])
+        #expect(tabs.active == .claude)
+    }
+
+    @Test("prune never leaves the tab set empty")
+    func pruneFallsBack() {
+        var tabs = AgentTabs(defaultAgent: Self.gemini)
+        let removed = tabs.prune(keeping: AgentSelection.builtIns, fallback: .claude)
+        #expect(removed == [Self.gemini])
+        #expect(tabs.open == [.claude])
+        #expect(tabs.active == .claude)
+    }
+
+    @Test("prune is a no-op when everything is still available")
+    func pruneNoOp() {
+        var tabs = AgentTabs(defaultAgent: Self.gemini)
+        #expect(tabs.prune(keeping: Self.order, fallback: .claude).isEmpty)
+        #expect(tabs.open == [Self.gemini])
     }
 }

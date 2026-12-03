@@ -43,4 +43,19 @@ struct WorktreeAgentStateTests {
             #expect(result == WorktreeAgentState(state: codexState, agent: .codex))
         }
     }
+
+    @Test("a custom agent can win on priority, and ties resolve built-ins first then custom by id")
+    func customAgentAggregation() {
+        let gemini = AgentType(rawValue: "gemini")
+        let aider = AgentType(rawValue: "aider")
+        #expect(
+            WorktreeAgentState.aggregate([.claude: .running, gemini: .done])
+                == WorktreeAgentState(state: .done, agent: gemini))
+        #expect(
+            WorktreeAgentState.aggregate([gemini: .running, aider: .running])
+                == WorktreeAgentState(state: .running, agent: aider))
+        #expect(
+            WorktreeAgentState.aggregate([gemini: .running, .codex: .running])
+                == WorktreeAgentState(state: .running, agent: .codex))
+    }
 }

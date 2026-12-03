@@ -136,13 +136,14 @@ struct ArgusConfigTests {
         #expect(decoded.projectAgents.isEmpty)
     }
 
-    @Test("an unrecognized projectAgents value drops only that entry")
-    func unrecognizedProjectAgentValueDropsOnlyThatEntry() throws {
+    @Test("an unrecognized projectAgents value is kept but never resolves to an agent")
+    func unrecognizedProjectAgentValueIsIgnoredAtReadTime() throws {
         let decoded = try decode(
             """
             {"projectAgents": {"/repos/a": "codex", "/repos/b": "nonsense"}}
             """)
-        #expect(decoded.projectAgents == ["/repos/a": .codex])
+        #expect(decoded.agent(forProjectPath: "/repos/a") == .codex)
+        #expect(decoded.agent(forProjectPath: "/repos/b") == .claude)
     }
 
     @Test("agent(forProjectPath:) resolves the override, else the global default")
