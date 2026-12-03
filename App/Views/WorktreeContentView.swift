@@ -7,8 +7,7 @@ struct WorktreeContentView: View {
     @EnvironmentObject private var configStore: ArgusConfigStore
     var layout: WindowLayout
     @ObservedObject var shellHost: TerminalHost
-    @ObservedObject var claudeHost: TerminalHost
-    @ObservedObject var codexHost: TerminalHost
+    var pool: PanePool
     @ObservedObject var tabsStore: TerminalTabsStore
     @ObservedObject var agentTabs: AgentTabsStore
     @ObservedObject var agentBus: AgentStateBus
@@ -33,30 +32,26 @@ struct WorktreeContentView: View {
 
     // MARK: - Layout variants
 
-    /// Left: terminal. Right: the agent view (its own tabs, full-width or split — see
-    /// `AgentPaneView`).
+    /// Left: terminal. Right: the agent view (its own tabs — see `AgentPaneView`).
     @ViewBuilder
     private var terminalAgentLayout: some View {
-        HSplitView {
-            shellPane
-                .frame(minWidth: 200)
-            agentPane
-                .frame(minWidth: 200)
-        }
+        RatioSplitView(
+            isVertical: true, firstFraction: 0.5, minPaneLength: 200,
+            first: { shellPane }, second: { agentPane }
+        )
     }
 
     /// Top: the agent view. Bottom: full-width terminal. The split starts at the saved ratio
     /// (70/30 by default); the divider remains user-draggable and the new position is saved.
     @ViewBuilder
     private var agentsOverTerminalLayout: some View {
-        RatioVSplitView(
-            topFraction: configStore.config.clampedAgentsOverTerminalRatio,
+        RatioSplitView(
+            isVertical: false, firstFraction: configStore.config.clampedAgentsOverTerminalRatio, minPaneLength: 120,
             onRatioChange: { ratio in
                 configStore.config.agentsOverTerminalRatio = ratio
                 configStore.save()
             },
-            top: { agentPane },
-            bottom: { shellPane }
+            first: { agentPane }, second: { shellPane }
         )
     }
 
@@ -64,8 +59,7 @@ struct WorktreeContentView: View {
         AgentPaneView(
             agentTabs: agentTabs,
             agentBus: agentBus,
-            claudeHost: claudeHost,
-            codexHost: codexHost,
+            pool: pool,
             worktreePath: worktreePath,
             onActivated: onAgentActivated
         )
@@ -89,76 +83,88 @@ struct WorktreeContentView: View {
     }
 }
 
-/// A vertical split view whose divider starts at a fixed fraction of the available height.
-/// Plain SwiftUI `VSplitView` always starts at an even 50/50 split regardless of frame hints,
-/// so the initial position is set here by driving `NSSplitView` directly.
-private struct RatioVSplitView<Top: View, Bottom: View>: NSViewRepresentable {
-    let topFraction: CGFloat
-    /// Called (debounced) with the new top-pane fraction after the user moves the divider.
+/// A split view whose divider starts at a fixed fraction of the available length, driving
+/// `NSSplitView` directly. SwiftUI's `HSplitView`/`VSplitView` always start at an even split and,
+/// for `HSplitView`, mis-size AppKit-backed children (the terminals) after a layout switch.
+/// `isVertical` follows `NSSplitView`: true puts the panes side by side.
+private struct RatioSplitView<First: View, Second: View>: NSViewRepresentable {
+    let isVertical: Bool
+    let firstFraction: CGFloat
+    let minPaneLength: CGFloat
+    /// Called (debounced) with the new first-pane fraction after the user moves the divider.
     let onRatioChange: (Double) -> Void
-    let top: Top
-    let bottom: Bottom
-
-    private static var minPaneHeight: CGFloat { 120 }
+    let first: First
+    let second: Second
 
     init(
-        topFraction: CGFloat, onRatioChange: @escaping (Double) -> Void = { _ in },
-        @ViewBuilder top: () -> Top, @ViewBuilder bottom: () -> Bottom
+        isVertical: Bool, firstFraction: CGFloat, minPaneLength: CGFloat,
+        onRatioChange: @escaping (Double) -> Void = { _ in },
+        @ViewBuilder first: () -> First, @ViewBuilder second: () -> Second
     ) {
-        self.topFraction = topFraction
+        self.isVertical = isVertical
+        self.firstFraction = firstFraction
+        self.minPaneLength = minPaneLength
         self.onRatioChange = onRatioChange
-        self.top = top()
-        self.bottom = bottom()
+        self.first = first()
+        self.second = second()
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(topFraction: topFraction, onRatioChange: onRatioChange)
+        Coordinator(
+            isVertical: isVertical, fraction: firstFraction, minPaneLength: minPaneLength,
+            onRatioChange: onRatioChange)
     }
 
     func makeNSView(context: Context) -> NSSplitView {
         let splitView = NSSplitView()
-        splitView.isVertical = false
+        splitView.isVertical = isVertical
         splitView.dividerStyle = .thin
         splitView.delegate = context.coordinator
 
-        let topHost = NSHostingView(rootView: top)
-        let bottomHost = NSHostingView(rootView: bottom)
-        context.coordinator.topHost = topHost
-        context.coordinator.bottomHost = bottomHost
-        splitView.addArrangedSubview(topHost)
-        splitView.addArrangedSubview(bottomHost)
+        let firstHost = NSHostingView(rootView: first)
+        let secondHost = NSHostingView(rootView: second)
+        context.coordinator.firstHost = firstHost
+        context.coordinator.secondHost = secondHost
+        splitView.addArrangedSubview(firstHost)
+        splitView.addArrangedSubview(secondHost)
         return splitView
     }
 
     func updateNSView(_: NSSplitView, context: Context) {
         context.coordinator.onRatioChange = onRatioChange
-        context.coordinator.topHost?.rootView = top
-        context.coordinator.bottomHost?.rootView = bottom
+        context.coordinator.firstHost?.rootView = first
+        context.coordinator.secondHost?.rootView = second
     }
 
     final class Coordinator: NSObject, NSSplitViewDelegate {
-        let topFraction: CGFloat
+        let isVertical: Bool
+        let fraction: CGFloat
+        let minPaneLength: CGFloat
         /// Refreshed on every `updateNSView`: SwiftUI hands over a new closure each render, and the
         /// one captured at creation would keep writing through stale state.
         var onRatioChange: (Double) -> Void
-        var topHost: NSHostingView<Top>?
-        var bottomHost: NSHostingView<Bottom>?
+        var firstHost: NSHostingView<First>?
+        var secondHost: NSHostingView<Second>?
         private var didSetInitialPosition = false
         private var pendingSave: DispatchWorkItem?
-        private lazy var lastReportedRatio = Double(topFraction)
+        private lazy var lastReportedRatio = Double(fraction)
 
-        init(topFraction: CGFloat, onRatioChange: @escaping (Double) -> Void) {
-            self.topFraction = topFraction
+        init(isVertical: Bool, fraction: CGFloat, minPaneLength: CGFloat, onRatioChange: @escaping (Double) -> Void) {
+            self.isVertical = isVertical
+            self.fraction = fraction
+            self.minPaneLength = minPaneLength
             self.onRatioChange = onRatioChange
         }
+
+        private func length(of size: NSSize) -> CGFloat { isVertical ? size.width : size.height }
 
         /// Fires for the initial placement too, hence the `didSetInitialPosition` guard; the write
         /// is debounced so a drag saves once when it settles rather than on every frame.
         func splitViewDidResizeSubviews(_ notification: Notification) {
             guard didSetInitialPosition, let splitView = notification.object as? NSSplitView,
-                let top = splitView.arrangedSubviews.first, splitView.bounds.height > 0
+                let first = splitView.arrangedSubviews.first, length(of: splitView.bounds.size) > 0
             else { return }
-            let ratio = Double(top.frame.height / splitView.bounds.height)
+            let ratio = Double(length(of: first.frame.size) / length(of: splitView.bounds.size))
             guard abs(ratio - lastReportedRatio) > 0.005 else { return }
             pendingSave?.cancel()
             let work = DispatchWorkItem { [weak self] in
@@ -171,21 +177,22 @@ private struct RatioVSplitView<Top: View, Bottom: View>: NSViewRepresentable {
 
         func splitView(_ splitView: NSSplitView, resizeSubviewsWithOldSize oldSize: NSSize) {
             splitView.adjustSubviews()
-            guard !didSetInitialPosition, splitView.bounds.height > 0 else { return }
-            splitView.setPosition(splitView.bounds.height * topFraction, ofDividerAt: 0)
+            let total = length(of: splitView.bounds.size)
+            guard !didSetInitialPosition, total > 0 else { return }
+            splitView.setPosition(total * fraction, ofDividerAt: 0)
             didSetInitialPosition = true
         }
 
         func splitView(
             _: NSSplitView, constrainMinCoordinate proposedMinimumPosition: CGFloat, ofSubviewAt _: Int
         ) -> CGFloat {
-            max(proposedMinimumPosition, RatioVSplitView.minPaneHeight)
+            max(proposedMinimumPosition, minPaneLength)
         }
 
         func splitView(
             _ splitView: NSSplitView, constrainMaxCoordinate proposedMaximumPosition: CGFloat, ofSubviewAt _: Int
         ) -> CGFloat {
-            min(proposedMaximumPosition, splitView.bounds.height - RatioVSplitView.minPaneHeight)
+            min(proposedMaximumPosition, length(of: splitView.bounds.size) - minPaneLength)
         }
     }
 }
