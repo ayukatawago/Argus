@@ -24,7 +24,6 @@ extension Notification.Name {
     static let nextTerminalTab = Notification.Name("argus.nextTerminalTab")
     static let previousTerminalTab = Notification.Name("argus.previousTerminalTab")
     static let closeTerminalTab = Notification.Name("argus.closeTerminalTab")
-    static let toggleAgentSplit = Notification.Name("argus.toggleAgentSplit")
     static let openCodexUsage = Notification.Name("argus.openCodexUsage")
     static let openDiskStatus = Notification.Name("argus.openDiskStatus")
     static let openCommandPalette = Notification.Name("argus.openCommandPalette")

@@ -42,7 +42,6 @@ public struct ArgusConfig: Codable, Equatable, Sendable {
     public var keyBindings = KeyBindings()
     public var agent: AgentSelection = .claude
     public var layout: WindowLayout = .terminalAgent
-    public var agentPaneMode: AgentPaneMode = .full
     public var claudeCommand: String = "claude --continue"
     public var codexCommand: String = "codex resume"
     public var diskMonitor = DiskMonitor()
@@ -86,7 +85,6 @@ public struct ArgusConfig: Codable, Equatable, Sendable {
         keyBindings = read(.keyBindings, defaults.keyBindings)
         agent = read(.agent, defaults.agent)
         layout = read(.layout, defaults.layout)
-        agentPaneMode = read(.agentPaneMode, defaults.agentPaneMode)
         claudeCommand = read(.claudeCommand, defaults.claudeCommand)
         codexCommand = read(.codexCommand, defaults.codexCommand)
         diskMonitor = read(.diskMonitor, defaults.diskMonitor)
@@ -112,7 +110,7 @@ public struct ArgusConfig: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case leaderKey, leaderTimeoutSeconds, keyBindings, agent, layout, agentPaneMode
+        case leaderKey, leaderTimeoutSeconds, keyBindings, agent, layout
         case claudeCommand, codexCommand, diskMonitor, github, environmentVariables, popupShortcuts
         case agentDisplayPatterns, projectAgents, codexUsage, claudeUsage, onboardingDismissed
         case agentsOverTerminalRatio, openLinksInApp, webTranslation

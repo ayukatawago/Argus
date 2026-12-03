@@ -174,9 +174,6 @@ struct AppShellView: View {
                 agentUsageChips
             }
             ToolbarItem(placement: .automatic) {
-                agentPaneModeToggle
-            }
-            ToolbarItem(placement: .automatic) {
                 layoutPicker
             }
         }
@@ -263,7 +260,6 @@ struct AppShellView: View {
         .onReceive(NotificationCenter.default.publisher(for: .refreshWorkspace)) { _ in
             store.requestRefresh()
         }
-        .onChange(of: agentTabs.mode) { _, _ in clampFocusedRole() }
         .onChange(of: agentTabs.byWorktree) { _, _ in clampFocusedRole() }
     }
 
@@ -292,8 +288,8 @@ extension AppShellView {
         ) {
             if let path {
                 WorktreeContentView(
-                    layout: config.layout, shellHost: pool.shellHost, claudeHost: pool.claudeHost,
-                    codexHost: pool.codexHost, tabsStore: terminalTabs, agentTabs: agentTabs, agentBus: agentBus,
+                    layout: config.layout, shellHost: pool.shellHost, pool: pool,
+                    tabsStore: terminalTabs, agentTabs: agentTabs, agentBus: agentBus,
                     worktreePath: path, onShellActivated: { focusedRole = .shell },
                     onAgentActivated: { role in
                         focusedRole = role
@@ -340,7 +336,7 @@ extension AppShellView {
 
     fileprivate func stepFocus(direction: Int) {
         let ordered = PaneLayoutResolver.orderedRoles(
-            layout: configStore.config.layout, tabs: agentTabs.tabs, mode: agentTabs.mode)
+            layout: configStore.config.layout, tabs: agentTabs.tabs)
         guard !ordered.isEmpty else { return }
         let currentIndex = ordered.firstIndex(of: focusedRole) ?? 0
         let newIndex = max(0, min(ordered.count - 1, currentIndex + direction))

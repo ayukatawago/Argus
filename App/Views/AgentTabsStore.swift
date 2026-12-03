@@ -2,16 +2,15 @@ import AgentStateKit
 import ArgusConfigKit
 import Foundation
 
-/// Per-worktree agent tab state and the app-global full/side-by-side display mode. Unlike
+/// Per-worktree agent tab state. Unlike
 /// `TerminalTabsStore`, this is *not* a mirror over tmux — tmux has no notion of "which agent tabs
 /// are open"; this store is the source of truth, and `PanePool` role registration is its
-/// projection. Nothing here is persisted except `mode`: every launch starts each worktree with
+/// projection. Nothing here is persisted: every launch starts each worktree with
 /// only its default agent's tab open (seeded from `config.agent`, or the worktree's repo's
 /// `projectAgents` override if it has one, at the moment a worktree is first selected).
 @MainActor
 final class AgentTabsStore: ObservableObject {
     @Published private(set) var byWorktree: [String: AgentTabs] = [:]
-    @Published private(set) var mode: AgentPaneMode = ArgusConfigStore.shared.config.agentPaneMode
     // Published (not just stored) so switching to an already-seeded worktree — which leaves
     // `byWorktree` untouched — still republishes; views key their agent-state lookups on this path.
     @Published private(set) var worktreeID: String?
@@ -111,16 +110,5 @@ final class AgentTabsStore: ObservableObject {
         return Task { [pool] in
             await pool?.closeRole(id: id, workingDirectory: path, role: agent.paneRole)
         }
-    }
-
-    func setMode(_ mode: AgentPaneMode) {
-        guard self.mode != mode else { return }
-        self.mode = mode
-        ArgusConfigStore.shared.config.agentPaneMode = mode
-        ArgusConfigStore.shared.save()
-    }
-
-    func toggleMode() {
-        setMode(mode.toggled)
     }
 }

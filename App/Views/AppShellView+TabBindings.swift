@@ -2,8 +2,8 @@ import ArgusConfigKit
 import SwiftUI
 
 extension View {
-    /// The leader-key bindings for both tab bars (new / next / previous / close) and the
-    /// agent-pane split toggle — factored out of `AppShellView.coreView` to keep its body under
+    /// The leader-key bindings for both tab bars (new / next / previous / close) —
+    /// factored out of `AppShellView.coreView` to keep its body under
     /// SwiftLint's line-count limit, and out of an `AppShellView` extension because its stored
     /// properties are `private` to that file. The four tab actions are context-sensitive on
     /// `focusedRole`: on the shell pane they drive `TerminalTabsStore` (a tmux mirror); on the
@@ -27,9 +27,6 @@ extension View {
         .onReceive(NotificationCenter.default.publisher(for: .closeTerminalTab)) { _ in
             runTabAction(
                 .close, focusedRole: focusedRole, terminalTabs: terminalTabs, agentTabs: agentTabs, pool: pool)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .toggleAgentSplit)) { _ in
-            agentTabs.toggleMode()
         }
     }
 

@@ -9,7 +9,7 @@ public enum LeaderAction: CaseIterable, Hashable, Sendable {
     case openNvim, refreshWorkspace, openMarkdownPreview, openSettings
     case reloadAgentPane, openDiskStatus, openDiffReview, openCodexUsage
     case newTerminalTab, nextTerminalTab, previousTerminalTab, closeTerminalTab
-    case toggleAgentSplit, openCommandPalette, jumpToAttention, focusSidebarFilter
+    case openCommandPalette, jumpToAttention, focusSidebarFilter
     case toggleWebPane
 
     public var title: String { Self.table[self]?.title ?? "" }
@@ -49,7 +49,6 @@ public enum LeaderAction: CaseIterable, Hashable, Sendable {
         .nextTerminalTab: Row("Next tab", \.nextTerminalTab),
         .previousTerminalTab: Row("Previous tab", \.previousTerminalTab),
         .closeTerminalTab: Row("Close tab", \.closeTerminalTab),
-        .toggleAgentSplit: Row("Toggle agent side-by-side", \.toggleAgentSplit),
         .openCommandPalette: Row("Command palette", \.openCommandPalette),
         .jumpToAttention: Row("Jump to waiting agent", \.jumpToAttention),
         .focusSidebarFilter: Row("Filter sidebar", \.focusSidebarFilter),

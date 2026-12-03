@@ -108,21 +108,6 @@ extension AppShellView {
         }
     }
 
-    /// A toolbar toggle, not a row in `layoutPicker`: the display mode is orthogonal to layout —
-    /// available in both — so folding it into a single-selection layout menu would read as a
-    /// third layout, exactly the confusion dropping `terminalClaudeCodex` was meant to remove.
-    var agentPaneModeToggle: some View {
-        let bindings = configStore.config.keyBindings
-        let help =
-            "Agent panes: \(agentTabs.mode.toggled.displayName)"
-            + " (\(configStore.config.leaderKey) then \(bindings.toggleAgentSplit))"
-        return Button(action: agentTabs.toggleMode) {
-            Image(systemName: agentTabs.mode.toolbarIcon)
-        }
-        .help(help)
-        .disabled(agentTabs.tabs.open.count < 2)
-    }
-
     var layoutPicker: some View {
         let config = configStore.config
         return Menu {
@@ -147,12 +132,12 @@ extension AppShellView {
         clampFocusedRole()
     }
 
-    /// A role can stop being visible without a layout change — toggling split/full, or a tab
+    /// A role can stop being visible without a layout change — a tab
     /// close/switch changing which agent is active — leaving `focusedRole` pointing at an
     /// unmounted host if not re-clamped against `orderedRoles`.
     func clampFocusedRole() {
         let ordered = PaneLayoutResolver.orderedRoles(
-            layout: configStore.config.layout, tabs: agentTabs.tabs, mode: agentTabs.mode)
+            layout: configStore.config.layout, tabs: agentTabs.tabs)
         if !ordered.contains(focusedRole) {
             focusedRole = ordered.first ?? .shell
         }

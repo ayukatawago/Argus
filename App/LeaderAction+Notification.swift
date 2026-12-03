@@ -27,7 +27,6 @@ extension LeaderAction {
         .nextTerminalTab: .nextTerminalTab,
         .previousTerminalTab: .previousTerminalTab,
         .closeTerminalTab: .closeTerminalTab,
-        .toggleAgentSplit: .toggleAgentSplit,
         .openCommandPalette: .openCommandPalette,
         .jumpToAttention: .jumpToAttention,
         .focusSidebarFilter: .focusSidebarFilter,

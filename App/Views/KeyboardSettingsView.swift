@@ -68,7 +68,6 @@ struct KeyboardSettingsView: View {
                 bindingRow("Next tab", key: $config.keyBindings.nextTerminalTab)
                 bindingRow("Previous tab", key: $config.keyBindings.previousTerminalTab)
                 bindingRow("Close tab", key: $config.keyBindings.closeTerminalTab)
-                bindingRow("Toggle agent side-by-side", key: $config.keyBindings.toggleAgentSplit)
                 bindingRow("Command palette", key: $config.keyBindings.openCommandPalette)
                 bindingRow("Jump to waiting agent", key: $config.keyBindings.jumpToAttention)
                 bindingRow("Filter sidebar", key: $config.keyBindings.focusSidebarFilter)

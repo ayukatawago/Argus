@@ -29,7 +29,6 @@ extension ArgusConfig {
         public var nextTerminalTab: String = ""
         public var previousTerminalTab: String = ""
         public var closeTerminalTab: String = "x"
-        public var toggleAgentSplit: String = "s"
         public var openCommandPalette: String = "/"
         // Not "g": the default lazygit popup shortcut already claims it.
         public var jumpToAttention: String = "e"
@@ -75,7 +74,6 @@ extension ArgusConfig {
             nextTerminalTab = read("nextTerminalTab", default: defaults.nextTerminalTab)
             previousTerminalTab = read("previousTerminalTab", default: defaults.previousTerminalTab)
             closeTerminalTab = read("closeTerminalTab", default: defaults.closeTerminalTab)
-            toggleAgentSplit = read("toggleAgentSplit", default: defaults.toggleAgentSplit)
             openCommandPalette = read("openCommandPalette", default: defaults.openCommandPalette)
             jumpToAttention = read("jumpToAttention", default: defaults.jumpToAttention)
             focusSidebarFilter = read("focusSidebarFilter", default: defaults.focusSidebarFilter)
