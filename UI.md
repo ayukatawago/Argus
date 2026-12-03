@@ -25,7 +25,7 @@ ArgusApp (App)
 |---|---|---|
 | `store` | `WorkspaceStore` | Git repo/worktree list, persistence |
 | `pool` | `PanePool` | Owns the shell/claude/codex `TerminalHost`s and `WorktreePane` instances |
-| `agentTabs` | `AgentTabsStore` | Per-worktree open/active agent tabs + the full/split display mode |
+| `agentTabs` | `AgentTabsStore` | Per-worktree open/active agent tabs |
 | `terminalTabs` | `TerminalTabsStore` | The selected worktree's shell tmux windows, mirrored as tabs |
 | `agentBus` | `AgentStateBus` | Per-(worktree, agent) state from hook IPC + transcript/session polling |
 | `shellStateBus` | `ShellStateBus` | Per-worktree shell-busy tracking (sidebar border) |
@@ -39,7 +39,7 @@ ArgusApp (App)
 
 `PanePool` (`App/Views/PanePool.swift`) holds three shared `TerminalHost` NSViews (shell/claude/codex) and a dictionary of `WorktreePane` instances keyed by worktree id. Which roles are registered for a worktree is decided *outside* `PanePool` — by `PaneLayoutResolver.requiredRoles(tabs:)` given that worktree's `AgentTabs` — and passed in as an explicit `roles:` argument; `PanePool` itself has no notion of layout or open tabs.
 
-The toolbar (`AppShellView+Toolbar.swift`) is diff-review, `agentUsageChips` (`claudeUsageChip` then `codexUsageChip`), `agentPaneModeToggle`, then `layoutPicker`, in that order. `claudeUsageChip` is the same shape over `claudeUsageStore.today` and opens `ClaudeUsageView` on click only (no leader key); its prices are built-in with `configStore.config.claudeUsage.modelPrices` as overrides. `codexUsageChip` reads `codexUsageStore.today` plus `configStore.config.codexUsage.modelPrices` to render a token count and (once at least one visible model is priced) an estimated cost, and opens `CodexUsageView` as a `.popover` on click or leader `u`.
+The toolbar (`AppShellView+Toolbar.swift`) is diff-review, `agentUsageChips` (`claudeUsageChip` then `codexUsageChip`), then `layoutPicker`, in that order. `claudeUsageChip` is the same shape over `claudeUsageStore.today` and opens `ClaudeUsageView` on click only (no leader key); its prices are built-in with `configStore.config.claudeUsage.modelPrices` as overrides. `codexUsageChip` reads `codexUsageStore.today` plus `configStore.config.codexUsage.modelPrices` to render a token count and (once at least one visible model is priced) an estimated cost, and opens `CodexUsageView` as a `.popover` on click or leader `u`.
 
 The agent-state visual (background tint on the detail area) is computed in `AppShellView` from `agentBus.worktreeState(for: selectedWorktreeID)` — the worktree-level aggregate across both agents — and applied as `.background` on `terminalDetail`. All state visuals (dot color/symbol, row and pane borders, tint, VoiceOver text) come from `AgentState`'s extension in `AgentStateStyle.swift` — change a state's look there, not at the call sites. With no worktree selected, `terminalDetail` shows `WelcomeView` (empty-state hint plus the first-run checklist, dismissal persisted as `ArgusConfig.onboardingDismissed`). Per-agent borders are drawn per pane inside `AgentPaneView` instead (see below).
 
@@ -88,7 +88,7 @@ agentPane = AgentPaneView
 └── one TerminalHostView (full mode) or an HSplitView of two (split mode)
 ```
 
-Both layouts render the same two pieces — `shellPane` and `agentPane` — just arranged differently; there is no longer a three-column "show every agent" layout, because showing both agents is now `AgentPaneView`'s own **split** display mode (`AgentPaneMode`, toggled by the toolbar button or leader `s`), orthogonal to layout.
+Both layouts render the same two pieces — `shellPane` and `agentPane` — just arranged differently; there is no "show every agent" layout or side-by-side mode: `AgentPaneView` always renders only the active agent tab.
 
 ### TerminalHost
 
@@ -96,7 +96,7 @@ Both layouts render the same two pieces — `shellPane` and `agentPane` — just
 
 ### AgentPaneView / AgentTabBarView / AgentTabsStore
 
-`AgentTabsStore` (`App/Views/AgentTabsStore.swift`) is the source of truth for which agent tabs a worktree has open and which is active (`ArgusConfigKit.AgentTabs`), plus the app-global `AgentPaneMode`. Unlike `TerminalTabsStore`, it is **not** a tmux mirror — there is no tmux concept of "open agent tabs" — so opening/closing a tab is plain Argus state, with `PanePool.openRole`/`closeRole` as its side effects. `AgentPaneView` renders `AgentTabBarView` plus `PaneLayoutResolver.visibleAgentRoles(tabs:mode:)` worth of `TerminalHostView`s, each with its own `focusBorder`/`agentStateBorder` sourced from `agentBus.state(for:agent:)` — so a Codex `waitingForApproval` border paints around the Codex pane, not Claude's.
+`AgentTabsStore` (`App/Views/AgentTabsStore.swift`) is the source of truth for which agent tabs a worktree has open and which is active (`ArgusConfigKit.AgentTabs`). Unlike `TerminalTabsStore`, it is **not** a tmux mirror — there is no tmux concept of "open agent tabs" — so opening/closing a tab is plain Argus state, with `PanePool.openRole`/`closeRole` as its side effects. `AgentPaneView` renders `AgentTabBarView` plus the `TerminalHostView` for `PaneLayoutResolver.activeAgentRole(tabs:)`, with its own `focusBorder`/`agentStateBorder` sourced from `agentBus.state(for:agent:)` — so a Codex `waitingForApproval` border paints around the Codex pane, not Claude's.
 
 ### WorktreePane
 
@@ -124,12 +124,11 @@ Components communicate through `NotificationCenter` rather than direct reference
 |---|---|---|
 | `.workspaceInteracted` | `AppDelegate` (any keypress or click) | `AppShellView` — `dismissAttentionIfNeeded()`, clearing `done`/`waitingForApproval` for the selected worktree |
 | `.openPopupTerminal` | `AppDelegate` (leader key, dynamic per `popupShortcuts`) | `AppShellView` — opens `PopupTerminalManager` window for the matched shortcut |
-| `.focusPaneLeft` / `.focusPaneRight` | `AppDelegate` (leader `[`/`]`) | `AppShellView.stepFocus` — walks `PaneLayoutResolver.orderedRoles(layout:tabs:mode:)`, skipping panes hidden by the current display mode |
+| `.focusPaneLeft` / `.focusPaneRight` | `AppDelegate` (leader `[`/`]`) | `AppShellView.stepFocus` — walks `PaneLayoutResolver.orderedRoles(layout:tabs:)`, skipping agent tabs that aren't active |
 | `.tmuxPaneLeft` / `.tmuxPaneDown` / `.tmuxPaneUp` / `.tmuxPaneRight` | `AppDelegate` (leader `h`/`j`/`k`/`l`) | `View.onReceiveTmuxPaneBindings` (`AppShellView+TmuxPaneBindings.swift`) — sends `tmux select-pane -L/-D/-U/-R` to the focused role's tmux session |
 | `.selectNextWorktree` / `.selectPreviousWorktree` | `AppDelegate` (leader `n`/`p`) | `AppShellView` — advances/retreats `selectedWorktreeID` |
 | `.refreshWorkspace` | `AppDelegate` (leader `r`) | `AppShellView` — calls `store.refresh()` |
 | `.newTerminalTab` / `.nextTerminalTab` / `.previousTerminalTab` / `.closeTerminalTab` | `AppDelegate` (leader `t`/-/-/`x` — next/previous ship with no default key) | `View.onReceiveTabBindings` (`AppShellView+TabBindings.swift`) — routed to `TerminalTabsStore` or `AgentTabsStore` based on `focusedRole` |
-| `.toggleAgentSplit` | `AppDelegate` (leader `s`) | `AppShellView+TabBindings.swift` — `agentTabs.toggleMode()` |
 | `.reloadAgentPane` | `AppDelegate` (leader `a`) | `AppShellView` — kills every open agent tab's tmux session via `pool.reloadAgentPanes`, resets their state |
 
 ---
