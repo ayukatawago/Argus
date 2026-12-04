@@ -91,7 +91,8 @@ final class WebPaneNavigator: NSObject, ObservableObject, WKNavigationDelegate, 
         return URL(string: "https://" + trimmed)
     }
 
-    func webView(_: WKWebView, didFinish _: WKNavigation!) {
+    func webView(_ webView: WKWebView, didFinish _: WKNavigation!) {
+        if WebPaneMarkdownRenderer.isMarkdown(webView.url) { WebPaneMarkdownRenderer.render(in: webView) }
         translator.pageDidLoad()
     }
 
